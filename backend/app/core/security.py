@@ -106,6 +106,13 @@ def bump_password_epoch(user) -> None:
     user.password_epoch = int(getattr(user, "password_epoch", 0) or 0) + 1
 
 
+def set_user_active(user: User, active: bool) -> None:
+    """Change active state; any change retires every JWT issued before it."""
+    if bool(user.active) != bool(active):
+        bump_password_epoch(user)
+    user.active = bool(active)
+
+
 # JWT Bearer optional — cookie AuthN is preferred for SPA (P4 / S10)
 security = HTTPBearer(auto_error=False)
 
@@ -298,6 +305,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if user.active is not True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account is inactive",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
