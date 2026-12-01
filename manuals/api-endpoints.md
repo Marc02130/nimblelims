@@ -839,6 +839,8 @@ Enter a single result.
 
 **Note:** `custom_attributes` are validated against active configurations for 'results' entity type.
 
+**Note:** `entered_by` is always the authenticated user. An `entered_by` value in the request body is ignored.
+
 ### POST /results/batch
 Enter results for multiple tests/samples in a batch atomically (US-28: Batch Results Entry).
 
@@ -909,7 +911,7 @@ Validate a result before entry.
 ### PATCH /results/{id}
 Update a result.
 
-**Requires:** `result:update` permission
+**Requires:** `result:update` permission. Changing `entered_by` also requires `result:review`; without it the request is refused with `403` and nothing is changed. `modified_by` is set to the caller.
 
 ### DELETE /results/{id}
 Soft-delete a result.

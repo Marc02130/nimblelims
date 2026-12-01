@@ -28,7 +28,7 @@ from app.core.rbac import (
     require_any_permission,
     validate_client_access
 )
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_user_permissions
 from app.core.patch_fields import explicit_updates
 from datetime import datetime, timezone
 
@@ -189,7 +189,7 @@ def create_result(
         qualifiers=result_data.qualifiers,
         calculated_result=result_data.calculated_result,
         entry_date=result_data.entry_date,
-        entered_by=result_data.entered_by,
+        entered_by=current_user.id,
         custom_attributes=validated_custom_attributes,
         replicate=getattr(result_data, 'replicate', None) or 1,
         lims_run_id=getattr(result_data, 'lims_run_id', None),
@@ -677,7 +677,7 @@ def update_result(
 ):
     """
     Update a result.
-    Requires result:update permission.
+    Requires result:update permission. Changing entered_by also requires result:review.
     """
     result = db.query(Result).filter(
         Result.id == result_id,
@@ -693,8 +693,18 @@ def update_result(
     # Validate client access: non-System/Admin users can only update results for their own client's projects
     validate_client_access(current_user, result.test.sample.project.client_id)
     
-    # Validate custom_attributes if provided
     update_data = explicit_updates(result_data, result)
+    if (
+        'entered_by' in update_data
+        and update_data['entered_by'] != result.entered_by
+        and "result:review" not in get_user_permissions(current_user, db)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission 'result:review' required to change entered_by"
+        )
+
+    # Validate custom_attributes if provided
     if 'custom_attributes' in update_data and update_data['custom_attributes'] is not None:
         from app.core.custom_attributes import validate_custom_attributes
         try:
