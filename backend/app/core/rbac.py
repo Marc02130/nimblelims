@@ -247,6 +247,10 @@ require_workflow_execute = require_permission("workflow:execute")
 require_analysis_manage = require_permission("analysis:manage")
 require_experiment_manage = require_permission("experiment:manage")
 
+# Parser definitions: config editors and run importers (experiment:manage).
+# Must match the data_parsers / parser_analyses SELECT policy (0122).
+require_parser_read = require_any_permission(["config:edit", "experiment:manage"])
+
 # Role-based dependencies
 require_admin = require_role("Administrator")
 require_lab_manager = require_any_role(["Administrator", "Lab Manager"])
