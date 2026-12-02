@@ -33,14 +33,15 @@ Status labels come from the Spec: of 58 CALC-REQ entries, 54 are Not built, 3 ar
 | S4 | Backend decimal functions with no open formula: apply_dilution, subtract, copy_raw, convert_units, plus the units seed | CALC-REQ-38, 51, 53, 39, 28 (seed `OD`, `s`, `1`), 37 | OQ-44 blocks convert_units only. | S2 | None | Confirm / sources |
 | S5 | Backend decimal functions with open formula or treatment: replicate_mean_cv, spike_recovery, limit_compare | CALC-REQ-14, 18, 19, 37 (inclusive bounds), 22 (catalog lists exactly eleven) | OQ-5 (replicate_mean_cv), OQ-6 (spike_recovery), OQ-51 (limit_compare, part). | S2 | #258 (bounds are directly bound values), #259 (not acceptance ranges) | Gated on OQs |
 | S6 | Run and result-entry data model: tests.lims_run_id, entry run id, dedicated result-entry columns, results.display_order and units | CALC-REQ-49, 54, 55, 28, 53 | OQ-34, OQ-45, OQ-36; Test-creation timing (#254). | None technically; recommended after phase A | #25, #254 | Gated on OQs |
-| S7 | Calculation configuration on analysis_analytes and the no-code builder (direct binding, on-fail declarations, calculation order) | CALC-REQ-40, 23, 48, 22, 28, 50, 46 | OQ-48, OQ-35, OQ-46; analysis-version storage. | S3–S5, S6 | #258, #255 | Gated on OQs |
+| S7 | Calculation configuration on analysis_analytes and the no-code builder (direct binding, on-fail declarations, calculation order) | CALC-REQ-40, 23, 48, 22, 28, 50, 46 | OQ-48, OQ-35, OQ-46; analysis-version storage. Analysis release columns are decided (Marc, 2026-12-01): `analyses.released_on` and `analyses.released_by`. | S3–S5, S6 | #258, #255 | Gated on OQs |
 | S8 | Configuring-agent proposal and Admin activation (confirm token, review document, activation record) | CALC-REQ-47, 34, 35, 45, 46 | OQ-12; OQ-17 default to confirm. | S7 | Required validation gate, e-signatures, Part 11 (§5) | Gated on OQs |
-| S9 | Stage runner, calculation attempt with provenance, first calculation write, and stop rules | CALC-REQ-25, 26, 30, 21, 48, 49, 53, 4a (timeout attempts), 37, 58 | OQ-46 (via S7); OQ-25 default; OQ-39 for one case. | S1, S4/S5, S6, S7, S8 | #25 | Gated on OQs |
+| S9 | Stage runner, calculation attempt with provenance, first calculation write, and stop rules | CALC-REQ-25, 26, 30, 21, 48, 49, 53, 4a (timeout attempts), 37, 58 | OQ-46 (via S7); OQ-25 default; OQ-39 for one case. Calculate refuses an analysis whose `released_on` is null (Marc, 2026-12-01). | S1, S4/S5, S6, S7, S8 | #25 | Gated on OQs |
 | S10 | Same-run reference reads and server-derived run scope | CALC-REQ-50, 52 | OQ-40 (unnamed replicate vs average); OQ-41 not pre-decided. | S6, S9 | #256 | Gated on OQs |
 | S11 | Configured threshold checks and qualified results (low and high cutoffs, directly bound bounds) | CALC-REQ-20, 57, 10, 11, 13, 15, 16 | OQ-51, OQ-49, OQ-4 (calibrator knockouts). | S5, S7, S9 | #258, #259 | Gated on OQs |
-| S12 | Recompute, knockout, and reported override (two-transaction clear then set) | CALC-REQ-31, 27, 32, 54, 49 | #25 decision; qualifier-clear on re-calc; OQ-4. | S9, S10 | #25 | Gated on OQs |
+| S12 | Recompute, knockout, and reported override (two-transaction clear then set) | CALC-REQ-31, 27, 32, 54, 49 | #25 decision; OQ-4. Qualifier-clear on re-calc is decided (Marc, 2026-12-01): the clear removes result qualifiers. | S9, S10 | #25 | Gated on OQs |
 | S13 | Publish copy, stopped-compute publish gate, unpublish with reason, replacement run | CALC-REQ-49, 55, 56, 36 | OQ-43, OQ-42, #254. | S6, S9, S12 | #254, #25 | Gated on OQs |
 | S14 | End-to-end KATs on the ELISA and LAL reference fixtures (test fixtures only, never seeds) | CALC-REQ-42, 43, 44, 7, 1 | OQ-13; ELISA OQ-11; LAL OQ-3, 5, 7, 8, 9, 19, 49, 51; OQ-18 default. | S2–S5, S7, S9, S11 | #259 | Gated on OQs |
+| S15 | Calculations UI: configure, activate, release the analysis, run calculate, show attempts and stops, recompute | CALC-REQ-23, 45, 35, 49, 30, 31, 27 | None new. #255 stays parked. | S7, S8, S9, S11, S12 | #255 | After S12, before S13 |
 
 ## Slice detail
 
@@ -203,7 +204,7 @@ Status labels come from the Spec: of 58 CALC-REQ entries, 54 are Not built, 3 ar
 
 **Builds on:** Free-text `analysis_analytes.calculation` column exists; the Spec says it is not a formula and not this configuration.
 
-**What lands:** Pick catalog functions; bind each input to a same-run entry field, an upstream stage output, or a reference input; or bind a value directly (temporary until #258). Each stage declares on-fail outcome (`run_failed`, `dilution_invalid`, sample verdict, `flag`, or a stage-stop code), flag, gated stages, precedence place; undeclared stops `on_fail_undeclared`; `pass` refused at save. Calculation order on `analysis_analytes`, separate from `display_order`. No formula text field; no ELISA/LAL templates; a binding naming a unit of another type than the function's declared unit is refused.
+**What lands:** Pick catalog functions; bind each input to a same-run entry field, an upstream stage output, or a reference input; or bind a value directly (temporary until #258). Each stage declares on-fail outcome (`run_failed`, `dilution_invalid`, sample verdict, `flag`, or a stage-stop code), flag, gated stages, precedence place; undeclared stops `on_fail_undeclared`; `pass` refused at save. Calculation order on `analysis_analytes`, separate from `display_order`. No formula text field; no ELISA/LAL templates; a binding naming a unit of another type than the function's declared unit is refused. `analyses.released_on` and `analyses.released_by`, both null or both set. A new analysis version clears both. Releasing is Admin-only and covers every calculation configuration on that analysis. No calculation ledger and no template ledger.
 
 **Acceptance:** CALC-REQ-23 AC: direct binding saves; a builder that refuses it fails; a hardcoded threshold in code fails; no constants picker. CALC-REQ-48 AC: missing declaration refused and named; two stages claiming place 1 refused; `fit_4pl` declaring `run_failed` for `curve_not_fitted` fails. CALC-REQ-40: an active version is immutable; changing it needs a new analysis version.
 
@@ -224,7 +225,7 @@ Status labels come from the Spec: of 58 CALC-REQ entries, 54 are Not built, 3 ar
 
 **Builds on:** Configuring-agent allow-list refuses `/v1/lims-runs`; `create_access_token` sets `jti`. `POST /v1/sop-parse` drafts an experiment template only.
 
-**What lands:** Agent creates inactive proposals through the builder contracts; cannot add or enable a function or activate. Single-use confirm token bound to the configuration version, the review-document SHA-256 (RFC 8785 JCS), and the login `jti`; valid for 300 s on the DB clock; consumed in the activation transaction. Activation record: Admin, time, configuration and function versions, lock hash, validation state, review document and hash; append-only; self-activation allowed. Review dialog shows test cases, system-output flags, dry run, diff, plain-language description, every stage's four declarations.
+**What lands:** Agent creates inactive proposals through the builder contracts; cannot add or enable a function or activate. Single-use confirm token bound to the configuration version, the review-document SHA-256 (RFC 8785 JCS), and the login `jti`; valid for 300 s on the DB clock; consumed in the activation transaction. Activation record: Admin, time, configuration and function versions, lock hash, validation state, review document and hash; append-only; self-activation allowed. Review dialog shows test cases, system-output flags, dry run, diff, plain-language description, every stage's four declarations. Activate does not check `released_on`. Release of the analysis is separate from activation.
 
 **Acceptance:** CALC-REQ-34 AC (300 s accepted, 301 s refused; agent replay refused; token for A refused for B). CALC-REQ-35 AC (Lab Manager refused; UPDATE/DELETE of activation row fail). CALC-REQ-46: nothing labelled validated except catalog functions.
 
@@ -245,7 +246,7 @@ Status labels come from the Spec: of 58 CALC-REQ entries, 54 are Not built, 3 ar
 
 **Builds on:** Dose-response refit rows with `fit_version` and `superseded_by` (curve store, not this attempt).
 
-**What lands:** Attempt always exists once a call is accepted: status, stop codes, lock hash, built digest, configuration and function versions, reference rows and values, values used, knocked-out points, time. Stops clear calculated and reported on the row; dependent stages do not run; refusals before acceptance write no attempt. Calculation writes calculated and reported; `copy_raw` writes both; no configuration leaves both empty. Run summary pass / fail / stopped naming the check (CALC-REQ-21).
+**What lands:** Attempt always exists once a call is accepted: status, stop codes, lock hash, built digest, configuration and function versions, reference rows and values, values used, knocked-out points, time. Stops clear calculated and reported on the row; dependent stages do not run; refusals before acceptance write no attempt. Calculation writes calculated and reported; `copy_raw` writes both; no configuration leaves both empty. Run summary pass / fail / stopped naming the check (CALC-REQ-21). Calculate refuses, and writes nothing, when the run's analysis has `released_on` null.
 
 **Acceptance:** CALC-REQ-25 AC: each function's stop case shows dependents not run and both values cleared. CALC-REQ-30 AC: the attempt shows versions, lock hash, digest, values, knockouts; lock hash matches `/health`. CALC-REQ-49 AC: `copy_raw` writes `0.026` to both; first calculation stopping with `r_timeout` clears both.
 
@@ -304,19 +305,32 @@ Status labels come from the Spec: of 58 CALC-REQ entries, 54 are Not built, 3 ar
 - **CALC-REQs:** CALC-REQ-31, 27, 32, 54, 49
 - **Depends on:** S9, S10
 - **Parked:** #25 (clear and write are audited; details there)
-- **Gate:** Audit dependency and qualifier-clear are unanswered.
+- **Gate:** #25 is still open. Qualifier-clear is decided (Marc, 2026-12-01). OQ-CALC-4 remains open for calibrator knockout.
 
 **Builds on:** CALC-REQ-31 and 27 are Partly shipped only for dose-response: refit writes `fit_version + 1` with `superseded_by`; `lims_run_data_exclusions` records `excluded_by` / `excluded_at` and stays the dose-response store, not reused.
 
-**What lands:** Recompute writes a new attempt linked to the replaced one, with who, when, why; earlier attempt kept. Transaction 1 clears calculated and reported. Transaction 2 sets the new calculated and reported together; on success reported equals the new calculated, even over a tech override. If transaction 2 fails, the row stays cleared. A cleared row is unpublished and is not read as an official result; same-run reads under CALC-REQ-50 still stand. Knockout: per-value flag beside qualifiers, who, when, clearable; setting or clearing triggers a recompute; knocked-out row keeps raw and still publishes. Average row: mean of what remains; one shared fail for a missed agreement-window or remaining-count check (directly bound values); nothing remaining gives `missing_input` and no mean. Refused while the run is published.
+**What lands:** Recompute writes a new attempt linked to the replaced one, with who, when, why; earlier attempt kept. Transaction 1 clears calculated, reported, and the row's result qualifiers (`<`, `>`, the shared fail, and any other qualifier). It does not clear the knockout flag. Transaction 2 sets the new calculated and reported together and writes the qualifiers the new calculation produces; on success reported equals the new calculated, even over a tech override. If transaction 2 fails, the row stays cleared. A cleared row is unpublished and is not read as an official result; same-run reads under CALC-REQ-50 still stand. Knockout: per-value flag beside qualifiers, who, when, clearable; setting or clearing triggers a recompute; knocked-out row keeps raw and still publishes. Average row: mean of what remains; one shared fail for a missed agreement-window or remaining-count check (directly bound values); nothing remaining gives `missing_input` and no mean. Refused while the run is published.
 
 **Acceptance:** CALC-REQ-31 AC: recompute from `0.040` after override `0.030` leaves both `0.040`; published run refuses it. CALC-REQ-27 AC and CALC-REQ-54 AC as written. Spec cleanup Marc can ask for (Rolf): a set-transaction failure leaves calculated and reported both null; no state has one set and the other null.
 
-**Must be decided:** #25 is deferred. The requirement says the clear and the write are audited. Marc decides whether this slice waits for #25 or merges with that audit criterion explicitly not yet met. This plan designs no audit record. Whether a re-calc clear also clears `<` / `>` qualifiers is unanswered (CALC-REQ-31 and OQ-28 say only the shared-fail rule does not clear them). The clear transaction cannot be finished until Marc answers. OQ-CALC-4: who may knock out a calibrator, and on what basis.
+**Must be decided:** #25 is deferred. The requirement says the clear and the write are audited. Marc decides whether this slice waits for #25 or merges with that audit criterion explicitly not yet met. This plan designs no audit record. Qualifier-clear is decided (Marc, 2026-12-01). The clear removes result qualifiers and leaves the knockout flag. OQ-CALC-4 remains open for who may knock out a calibrator, and on what basis.
 
 **Can stay open:** The knockout storage table is unnamed in the Spec (not `result_knockouts`); choosing a name is an implementation detail inside the Spec.
 
 **Out of scope:** Audit table design (#25). Post-publish recompute (refused by the Spec).
+
+### S15. Calculations UI
+
+- **Phase:** C. Runtime, after S12 and before S13.
+- **Goal:** One screen for the calculation work already specified: configure a configuration, activate it, release the analysis, calculate a run, read attempts and stops, and recompute before publish.
+- **CALC-REQs:** CALC-REQ-23, 45, 35, 49, 30, 31, 27
+- **Depends on:** S7, S8, S9, S11, S12. S13 does not depend on this slice.
+- **Parked:** #255 (copy-and-edit of an analysis version)
+- **Gate:** None new.
+
+**What lands:** The builder for a configuration on an analysis/analyte, the activation review, releasing the analysis (`released_on` / `released_by`), calculating a LIMS run, and showing each row's attempt, stop code, and stop message. Recompute before publish, including knockout and clear-knockout, once S12 has landed.
+
+**Out of scope:** Publish and unpublish (S13). Copy-and-edit of an analysis version (#255). A calculations ledger.
 
 ### S13. Publish copy, stopped-compute publish gate, unpublish with reason, replacement run
 
@@ -423,10 +437,11 @@ Spec status as written in §4 at blob `7e01dcd`. No OQ is given a default here b
 - [#258](https://github.com/Marc02130/nimblelims/issues/258) constants table. Direct binding stays allowed until it exists. The eleven identifiers are an example of that future table, not a builder menu.
 - [#259](https://github.com/Marc02130/nimblelims/issues/259) acceptance ranges by QC type and analysis-analyte (OQ-1, OQ-2, OQ-47).
 - #254 statuses, #255 analysis/analyte versioning UI, #256 select and import on init.
-- Reviewed-by: wanted, no GitHub issue yet, form not submitted. No slice designs it.
+- Reviewed-by: wanted, no GitHub issue yet, form not submitted. No slice designs the reviewed-by form.
 - Review and test dates as audit fields, not analytes: pending with Marc. The Spec keeps `tests.test_date`, `tests.review_date`, `results.entry_date` and leaves their future to OQ-50; `technician_id` does not appear in the Spec.
 - CALC-REQ-58 as its own cross-Spec issue: Marc's call; no issue opened.
-- Whether a re-calc clears `<` / `>` qualifiers: unanswered; gates S12.
+- The calculations UI is S15 (Marc, 2026-12-01). #255, the analysis copy-and-edit UI, stays undesigned.
+- Re-calc clears `<`, `>`, and other result qualifiers (Marc, 2026-12-01). It does not clear the knockout flag.
 - Experiments writing official results, experiment calculation, single-test reset; parsers; qPCR; a validation gate, e-signatures, Part 11 (§5).
 
 ## Where the Spec differs from the brief used to write this plan
