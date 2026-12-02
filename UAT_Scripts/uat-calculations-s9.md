@@ -8,7 +8,7 @@
 
 **Terms:** a stage output is a calculated value, not a result. It becomes a result only when the experiment is published (S13). The run summary (`pass`, `fail`, `stopped`) is not the Test status.
 
-**Out of scope:** limits (#259), the constants table (#258), same-run multi-analyte reads beyond one reference row (S10), thresholds (S11), recalculation and knockout after a calculation (S12), publishing (S13), and the audit trail (#25).
+**Out of scope:** limits (#259), the constants table (#258), same-run entry and `lims_run_data` reads (S10; see [uat-calculations-s10.md](uat-calculations-s10.md)), thresholds (S11), recalculation and knockout after a calculation (S12), publishing (S13), and the audit trail (#25).
 
 ## Setup
 
@@ -49,7 +49,7 @@
 17. `test_a_lock_or_sandbox_refusal_writes_no_attempt`: for a configuration that calls R, each `/health` refusal (`lock_hash`, `lock_mismatch`, `missing_digest`, `ill_formed_digest`, `sandbox`) is HTTP 400 and writes no attempt. A configuration with no R stage is not refused this way.
 18. `test_an_r_refusal_mid_run_that_is_not_a_timeout_writes_nothing`, `test_a_refusal_that_is_not_a_timeout_is_raised_and_nothing_is_recorded`.
 19. `test_a_row_is_calculated_once_in_s9` (`already_calculated`), `test_a_knocked_out_row_is_not_calculated` (`row_knocked_out`), `test_a_published_run_is_not_calculated` (`run_published`).
-20. `test_a_run_field_s9_cannot_read_is_refused_before_the_call` (`binding_not_readable`), `test_raw_units_that_differ_from_the_pairing_unit_are_refused_for_copy_raw` (`raw_units_differ`, OQ-CALC-39).
+20. `test_a_run_field_that_is_not_on_the_run_stops_reference_missing` (HTTP 200, `reference_missing`, nothing read), `test_raw_units_that_differ_from_the_pairing_unit_are_refused_for_copy_raw` (`raw_units_differ`, OQ-CALC-39).
 21. `test_an_unknown_catalog_function_is_refused_before_any_call`, `test_a_saved_formula_that_is_not_stored_is_refused`, `test_an_unreadable_configuration_is_refused`.
 22. `test_calculating_needs_result_enter_not_configuration_rights`: a user with only `config:edit` gets HTTP 403. A user with `result:enter` calculates.
 

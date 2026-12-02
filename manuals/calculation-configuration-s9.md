@@ -40,7 +40,6 @@ A refusal writes nothing: no attempt and no change to the row (CALC-REQ-25).
 | `configuration_unreadable` | The stored configuration cannot be read as S7 stores it. |
 | `catalog_function_unknown` | A stage names a function or version outside the closed catalog. |
 | `saved_formula_unknown` | A saved formula stage names a formula version that is not stored. |
-| `binding_not_readable` | A `run_field` binding names something other than the row's own raw value (see below). |
 | `raw_units_differ` | The raw value's unit differs from the analyte's unit on the analysis, and no `convert_units` stage reads the raw value. The message names both units and says a `convert_units` stage is needed. |
 | `run_published` | The run is published. |
 | `run_has_no_analysis` | The run has no analysis. |
@@ -123,7 +122,7 @@ The row's `calculation_attempt_id` points at the attempt that last wrote it. Pro
 
 ## What a row can read
 
-- A `run_field` binding reads the row's own raw value only: entry type `experiment_sample_data`, field `raw_result`, no match field. Any other run field is `binding_not_readable`. Reading other fields is not in S9.
+- A `run_field` binding of the row's own raw value is entry type `experiment_sample_data`, field `raw_result`, and no match field. That read uses the row's `raw_result` column. Any other run field is read from the same LIMS run (slice S10). A field that is not on that run stops with `reference_missing`. See [calculation-same-run-s10.md](calculation-same-run-s10.md).
 - A `reference` binding reads another analyte on the same Test (CALC-REQ-58: a metadata analyte is read the same way). It reads the referenced row's `calculated` or `reported` value, as the binding says. The referenced analyte must have an earlier calculation order (S7).
   - No row for that analyte on the Test, or a row with no value yet: `reference_missing`.
   - More than one row: `reference_ambiguous`. The message names the analyte and how many rows were found. Which replicate or average a reference reads is OQ-CALC-40, so S9 fails closed.
@@ -159,7 +158,7 @@ Each case ends in one of three states:
 - `failed`: one did not. The response lists each check with the expected and the observed value.
 - `not_run`: the inputs (`inputs_unreadable`) or the expected (`expected_unreadable`) cannot be read, including an empty expected or an unknown key. Nothing is recorded for it.
 
-Each run case is recorded in `calculation_test_case_results` with the lock hash, `passed`, the built image digest, and the outcome (the checks and the full run). The S8 review counts the latest outcome of each case on the current lock hash. The response is `{total, run, passed, lock_hash, built_image_digest, live_refusal, cases}`. `live_refusal` says what a live row calculation would refuse for this configuration (for example `binding_not_readable`), because a test case can bind fields a row cannot yet supply.
+Each run case is recorded in `calculation_test_case_results` with the lock hash, `passed`, the built image digest, and the outcome (the checks and the full run). The S8 review counts the latest outcome of each case on the current lock hash. The response is `{total, run, passed, lock_hash, built_image_digest, live_refusal, cases}`. `live_refusal` says what a live row calculation would refuse for this configuration before it is accepted (for example `raw_units_differ`). A run field that the row does not have is not a refusal. S10 stops that read with `reference_missing` when the row is calculated.
 
 ## Dry runs
 
@@ -194,7 +193,7 @@ These follow the Spec defaults or fail closed. Each stays provisional until the 
 - A non-stop failure at an R stage, whose declaration must be a stop, is recorded as a flag.
 - Replicates and points are identified by their position in the list.
 - A row is calculated once in S9 (`already_calculated`). Recalculation and knockout after a calculation are slice S12.
-- A live row reads only its own raw value (`binding_not_readable` for any other run field).
+- A live row's own raw value is the `raw_result` column. Other run fields are read in S10 from the same LIMS run.
 - An R refusal that is not a timeout aborts the whole run and records no attempt (HTTP 400). The reason is in the response, not in an attempt written outside the rolled-back transaction.
 - Test cases and dry runs run on the current configuration version, draft or active.
 - There is no release ledger, so S9 does not check the release state of the calculator before running.
