@@ -27,6 +27,9 @@ How a stage ends
   (``unspecified``). Not a failure.
 * ``qualified``: an inverse function answered ``<`` or ``>``. Not a stop and
   not missing. A stage that reads its output does not run (``skipped``).
+  When the configuration declares a cutoff of that type on the chosen output,
+  calculated and reported are written with that limit. With no such cutoff,
+  no limit is invented and nothing is written on the row.
 * ``stopped``: a stage stop (CALC-REQ-25) or a lab-written formula error
   (``formula_error``, with a readable message). The attempt stops, nothing
   further runs, and calculated and reported are cleared.
@@ -63,6 +66,7 @@ from app.services.calculation_catalog_r import (
     fit_loglog_linear,
     inverse_4pl,
     inverse_loglog_linear,
+    is_decimal_string,
 )
 from app.services.calculation_catalog_s5 import (
     MISSING_LIMIT,
@@ -85,6 +89,9 @@ from app.services.calculation_config import (
     STAGE_KIND_CATALOG,
     STAGE_KIND_SAVED,
     STAGE_STOP_CODES,
+    ConfigRefusal,
+    Cutoff,
+    parse_cutoffs,
 )
 from app.services.calculation_formula import (
     KNOCKED_OUT,
@@ -199,6 +206,7 @@ class Plan:
     stages: tuple[PlannedStage, ...]
     result_stage: str
     result_output: str
+    cutoffs: tuple[Cutoff, ...] = ()
 
     def bindings(self) -> List[tuple[PlannedStage, str, Mapping[str, Any]]]:
         return [
@@ -357,11 +365,20 @@ def prepare_plan(config: Any, saved_formulas: Mapping[tuple[str, int], str]) -> 
     if pointer_stage not in seen or not isinstance(pointer_output, str):
         raise PlanRefused("configuration_unreadable", "The result pointer does not name a stage output.")
     name = config.get("name")
+    output_names = {
+        stage.id: tuple(stage.function.outputs) if stage.function is not None else (FORMULA_OUTPUT,)
+        for stage in stages
+    }
+    try:
+        cutoffs = parse_cutoffs(config.get("cutoffs") if "cutoffs" in config else None, output_names)
+    except ConfigRefusal as exc:
+        raise PlanRefused(exc.code, exc.message, exc.stage) from exc
     return Plan(
         name=name if isinstance(name, str) else "",
         stages=tuple(stages),
         result_stage=pointer_stage,
         result_output=pointer_output,
+        cutoffs=cutoffs,
     )
 
 
@@ -860,7 +877,10 @@ def run_plan(plan: Plan, ctx: RunContext) -> RunOutcome:
             "code": "result_qualified",
             "qualifier": pointer.get("qualifier"),
             "end": pointer.get("end"),
-            "message": "The value is past a cutoff. Writing a qualified value with its limit is slice S11.",
+            "message": (
+                "The value is past a cutoff and the configuration declares no cutoff of that type "
+                "for this output, so no limit is stored."
+            ),
         }
     else:
         outcome.result_note = {
@@ -869,4 +889,102 @@ def run_plan(plan: Plan, ctx: RunContext) -> RunOutcome:
             "status": pointer["status"] if pointer is not None else None,
             "message": "The stage the result pointer names produced no value.",
         }
+    if not outcome.stopped:
+        _apply_cutoffs(outcome, plan, records)
     return outcome
+
+
+def _qualified_note(cutoff: Cutoff, *, computed: Optional[str]) -> Dict[str, Any]:
+    """The stored kind. The symbol alone is not the kind."""
+    symbol = "<" if cutoff.cutoff_type == "low" else ">"
+    if computed is None:
+        message = (
+            "The value is past a cutoff. No number was computed, so calculated "
+            "and reported both hold the qualified value."
+        )
+    elif cutoff.cutoff_type == "high":
+        message = (
+            "The value is past a high cutoff. Calculated holds the computed number "
+            "and reported holds the qualified value."
+        )
+    else:
+        message = "The value is past a low cutoff. Calculated and reported hold the qualified value."
+    return {
+        "code": "result_qualified",
+        "qualifier": symbol,
+        "limit": cutoff.value,
+        "kind": cutoff.kind,
+        "label": cutoff.label,
+        "non_detect": cutoff.cutoff_type == "low",
+        "end": cutoff.cutoff_type,
+        "stage": cutoff.stage,
+        "output": cutoff.output,
+        "message": message,
+    }
+
+
+def _apply_cutoffs(
+    outcome: RunOutcome, plan: Plan, records: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Store a value past a declared cutoff. A missing value is left as it is.
+
+    A low cutoff writes ``<`` and the limit in both calculated and reported.
+    It is the only cutoff that is a non-detect. A high cutoff on a computed
+    number keeps that number in calculated and writes ``>`` and the limit in
+    reported. An inverse that computed no number writes the qualified value in
+    both. ``limit_compare`` is not asked to choose either field.
+    """
+    pointer = records.get(plan.result_stage)
+    if pointer is None or not plan.cutoffs:
+        return
+    matching = [
+        cutoff
+        for cutoff in plan.cutoffs
+        if cutoff.stage == plan.result_stage and cutoff.output == plan.result_output
+    ]
+    if not matching:
+        return
+    if pointer.get("status") == STAGE_QUALIFIED:
+        symbol = pointer.get("qualifier")
+        wanted = "low" if symbol == "<" else "high" if symbol == ">" else None
+        chosen = [cutoff for cutoff in matching if cutoff.cutoff_type == wanted]
+        if len(chosen) != 1 or not isinstance(symbol, str):
+            return
+        text = f"{symbol}{chosen[0].value}"
+        outcome.calculated = text
+        outcome.reported = text
+        outcome.result_note = _qualified_note(chosen[0], computed=None)
+        return
+    number = outcome.calculated
+    if not isinstance(number, str) or not is_decimal_string(number):
+        return
+    amount = Decimal(number)
+    low = [
+        cutoff
+        for cutoff in matching
+        if cutoff.cutoff_type == "low" and amount < Decimal(cutoff.value)
+    ]
+    high = [
+        cutoff
+        for cutoff in matching
+        if cutoff.cutoff_type == "high" and amount > Decimal(cutoff.value)
+    ]
+    if low and high:
+        outcome.result_note = {
+            "code": "cutoff_conflict",
+            "message": (
+                "The value is past more than one cutoff. Calculated and reported "
+                "keep the computed number."
+            ),
+        }
+        return
+    if len(low) == 1:
+        text = f"<{low[0].value}"
+        outcome.calculated = text
+        outcome.reported = text
+        outcome.result_note = _qualified_note(low[0], computed=number)
+        return
+    if len(high) == 1:
+        outcome.calculated = number
+        outcome.reported = f">{high[0].value}"
+        outcome.result_note = _qualified_note(high[0], computed=number)

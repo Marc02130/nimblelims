@@ -39,13 +39,17 @@ What the builder refuses
 * A reference to an analyte whose calculation order is not earlier
   (OQ-CALC-35).
 
-Nothing here holds an acceptance limit, a cutoff, or a threshold. A bound a
-stage compares against is a value the lab binds directly in the configuration.
+Nothing here holds an acceptance limit. A bound a stage compares against is a
+value the lab binds directly in the configuration. A cutoff is declared here
+with its type, high or low, and that limit. The kind name and the label come
+from the lab. Two kinds that both show ``<`` stay distinct kinds. Only a low
+cutoff is a non-detect. No number for any of these bounds is written in code.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Mapping, Optional, Sequence
 from uuid import UUID
 
@@ -283,6 +287,7 @@ class Stage:
     formula_name: Optional[str] = None
     formula_version: Optional[int] = None
     formula_text: Optional[str] = None
+    paired_input: Optional[str] = None
 
     def to_json(self) -> dict[str, Any]:
         body: dict[str, Any] = {"id": self.id, "kind": self.kind}
@@ -296,6 +301,8 @@ class Stage:
             body["formula_text"] = self.formula_text
             if self.formula_version is not None:
                 body["formula_version"] = self.formula_version
+        if self.paired_input is not None:
+            body["paired_input"] = self.paired_input
         body["bindings"] = {name: dict(binding) for name, binding in self.bindings.items()}
         body["on_fail"] = self.on_fail.to_json()
         return body
@@ -311,7 +318,37 @@ class Stage:
             formula_name=self.formula_name,
             formula_version=version,
             formula_text=self.formula_text,
+            paired_input=self.paired_input,
         )
+
+
+@dataclass(frozen=True)
+class Cutoff:
+    """One cutoff the lab declared (CALC-REQ-20).
+
+    ``cutoff_type`` is ``low`` or ``high``. ``value`` is the limit, a decimal
+    string bound in the configuration. ``kind`` and ``label`` are the lab's
+    names. A low cutoff is a non-detect. A high cutoff is not.
+    """
+
+    id: str
+    cutoff_type: str
+    value: str
+    kind: str
+    label: str
+    stage: str
+    output: str
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "type": self.cutoff_type,
+            "value": self.value,
+            "kind": self.kind,
+            "label": self.label,
+            "stage": self.stage,
+            "output": self.output,
+        }
 
 
 @dataclass(frozen=True)
@@ -322,13 +359,17 @@ class ParsedConfig:
     # result at experiment publish (S13). Every stage output is a calculated value.
     result_stage: str
     result_output: str
+    cutoffs: tuple[Cutoff, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        body: dict[str, Any] = {
             "name": self.name,
             "stages": [stage.to_json() for stage in self.stages],
             "result": {"stage": self.result_stage, "output": self.result_output},
         }
+        if self.cutoffs:
+            body["cutoffs"] = [cutoff.to_json() for cutoff in self.cutoffs]
+        return body
 
 
 # ---- small readers ----------------------------------------------------------
@@ -841,13 +882,120 @@ def _parse_formula_text(text: Any, stage: str) -> ParsedFormula:
     return parsed
 
 
+# ---- cutoffs ----------------------------------------------------------------
+
+
+_CUTOFF_TYPES = ("low", "high")
+_CUTOFF_KEYS = ("id", "type", "value", "kind", "label", "stage", "output")
+
+
+def parse_cutoffs(
+    raw: Any, outputs: Mapping[str, Sequence[str]]
+) -> tuple[Cutoff, ...]:
+    """Read the configuration's cutoffs.
+
+    ``raw`` is ``None`` when the configuration declares none. A cutoff with no
+    type cannot be stored, so it cannot be activated. The limit is the decimal
+    string the lab bound. This function supplies no number of its own.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ConfigRefusal("config_invalid", "cutoffs must be a list.")
+    found: list[Cutoff] = []
+    seen_ids: set[str] = set()
+    seen_slot: set[tuple[str, str, str]] = set()
+    for index, item in enumerate(raw):
+        where = f"Cutoff {index + 1}"
+        obj = _object(item, where)
+        _check_keys(obj, _CUTOFF_KEYS, where)
+        cutoff_id = obj.get("id")
+        if not isinstance(cutoff_id, str) or not _ID_RE.match(cutoff_id):
+            raise ConfigRefusal(
+                "cutoff_id_invalid",
+                f"{where}: id uses lower-case letters, digits, and underscores, "
+                "starts with a letter, and is at most 40 characters.",
+            )
+        if cutoff_id in seen_ids:
+            raise ConfigRefusal("cutoff_duplicate", f"Cutoff id {cutoff_id} is used twice.", cutoff_id)
+        seen_ids.add(cutoff_id)
+        if "type" not in obj or obj.get("type") in (None, ""):
+            raise ConfigRefusal(
+                "cutoff_type_missing",
+                f"{where}: a cutoff needs a type, high or low. It cannot be activated without one.",
+                cutoff_id,
+            )
+        cutoff_type = obj.get("type")
+        if cutoff_type not in _CUTOFF_TYPES:
+            raise ConfigRefusal(
+                "cutoff_type_invalid",
+                f"{where}: type must be high or low.",
+                cutoff_id,
+            )
+        value = obj.get("value")
+        if not isinstance(value, str) or not is_decimal_string(value):
+            raise ConfigRefusal(
+                "cutoff_value_invalid",
+                f"{where}: the cutoff is a decimal string bound in the configuration.",
+                cutoff_id,
+            )
+        kind = _text(obj.get("kind"), f"{where}: kind", MAX_LABEL_LENGTH, cutoff_id, "cutoff_kind_invalid")
+        label = _text(obj.get("label"), f"{where}: label", MAX_LABEL_LENGTH, cutoff_id, "cutoff_label_invalid")
+        stage = obj.get("stage")
+        output = obj.get("output")
+        if not isinstance(stage, str) or stage not in outputs:
+            raise ConfigRefusal(
+                "cutoff_stage_invalid",
+                f"{where}: stage must name a stage in this configuration.",
+                cutoff_id,
+            )
+        if not isinstance(output, str) or output not in outputs[stage]:
+            raise ConfigRefusal(
+                "cutoff_output_invalid",
+                f"{where}: stage {stage} has no output {output!r}.",
+                cutoff_id,
+            )
+        slot = (stage, output, cutoff_type)
+        if slot in seen_slot:
+            raise ConfigRefusal(
+                "cutoff_duplicate",
+                f"{where}: stage {stage} output {output} already has a {cutoff_type} cutoff.",
+                cutoff_id,
+            )
+        seen_slot.add(slot)
+        found.append(
+            Cutoff(
+                id=cutoff_id,
+                cutoff_type=cutoff_type,
+                value=value,
+                kind=kind,
+                label=label,
+                stage=stage,
+                output=output,
+            )
+        )
+    by_output: dict[tuple[str, str], dict[str, Cutoff]] = {}
+    for cutoff in found:
+        by_output.setdefault((cutoff.stage, cutoff.output), {})[cutoff.cutoff_type] = cutoff
+    for (stage, output), pair in by_output.items():
+        low = pair.get("low")
+        high = pair.get("high")
+        if low is not None and high is not None and Decimal(low.value) > Decimal(high.value):
+            raise ConfigRefusal(
+                "cutoff_order",
+                f"Stage {stage} output {output}: the low cutoff is above the high cutoff.",
+                low.id,
+            )
+    return tuple(found)
+
+
 # ---- the configuration ------------------------------------------------------
 
 
 def parse_config(raw: Any, ctx: ConfigContext) -> ParsedConfig:
     """Check ``raw`` against the builder's rules. Returns the normal form, or raises :class:`ConfigRefusal`."""
     obj = _object(raw, "The configuration")
-    _check_keys(obj, ("name", "stages", "result"), "The configuration")
+    _check_keys(obj, ("name", "stages", "result", "cutoffs"), "The configuration")
     name = _text(obj.get("name"), "name", MAX_NAME_LENGTH, None, "config_invalid")
 
     stages_raw = obj.get("stages")
@@ -886,7 +1034,7 @@ def parse_config(raw: Any, ctx: ConfigContext) -> ParsedConfig:
                 f"Stage {stage_id}: kind must be catalog_function, saved_formula, or ad_hoc_formula.",
                 stage_id,
             )
-        common = ("id", "kind", "bindings", "on_fail")
+        common = ("id", "kind", "bindings", "on_fail", "paired_input")
         function_name: Optional[str] = None
         function_version: Optional[int] = None
         formula_name: Optional[str] = None
@@ -958,6 +1106,22 @@ def parse_config(raw: Any, ctx: ConfigContext) -> ParsedConfig:
                     f"Stage {stage_id}: {input_name!r} is not an input of this stage.",
                     stage_id,
                 )
+        paired_input: Optional[str] = None
+        if "paired_input" in stage_obj:
+            paired_input = _text(
+                stage_obj.get("paired_input"),
+                f"Stage {stage_id}: paired_input",
+                MAX_FIELD_NAME_LENGTH,
+                stage_id,
+                "paired_input_missing",
+            )
+            if paired_input not in bindings_obj:
+                raise ConfigRefusal(
+                    "paired_input_missing",
+                    f"Stage {stage_id}: the paired input {paired_input} is not bound. "
+                    "The builder shows the missing pairing.",
+                    stage_id,
+                )
         if function is not None:
             for required in REQUIRED_INPUTS.get(function.name, ()):
                 if required not in bindings_obj:
@@ -1016,6 +1180,7 @@ def parse_config(raw: Any, ctx: ConfigContext) -> ParsedConfig:
                 formula_name=formula_name,
                 formula_version=formula_version,
                 formula_text=formula_text,
+                paired_input=paired_input,
             )
         )
         earlier[stage_id] = _StageInfo(outputs=outputs, index=index)
@@ -1034,11 +1199,14 @@ def parse_config(raw: Any, ctx: ConfigContext) -> ParsedConfig:
         raise ConfigRefusal(
             "result_invalid", f"Stage {result_stage} has no output {result_output!r}."
         )
+    output_names = {stage_id: tuple(info.outputs) for stage_id, info in earlier.items()}
+    cutoffs = parse_cutoffs(obj.get("cutoffs") if "cutoffs" in obj else None, output_names)
     return ParsedConfig(
         name=name,
         stages=tuple(stages),
         result_stage=result_stage,
         result_output=result_output,
+        cutoffs=cutoffs,
     )
 
 
@@ -1209,6 +1377,7 @@ def assign_ad_hoc_versions(
         stages=tuple(stages),
         result_stage=parsed.result_stage,
         result_output=parsed.result_output,
+        cutoffs=parsed.cutoffs,
     )
 
 

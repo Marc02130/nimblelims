@@ -267,6 +267,51 @@ def _analyte_names(db: Session, raw: Mapping[str, Any]) -> Dict[str, str]:
     return {str(analyte_id): name for analyte_id, name in rows}
 
 
+def cutoff_text(cutoff: Mapping[str, Any]) -> str:
+    """One declared cutoff, in the words the activation review shows."""
+    cutoff_type = cutoff.get("type")
+    if cutoff_type == "low":
+        end = "low"
+        symbol = "<"
+        detect = " It is a non-detect."
+    elif cutoff_type == "high":
+        end = "high"
+        symbol = ">"
+        detect = " It is not a non-detect."
+    else:
+        end = "undeclared"
+        symbol = ""
+        detect = ""
+    return (
+        f"A {end} cutoff of {cutoff.get('value')} on output {cutoff.get('output')} of stage "
+        f"{cutoff.get('stage')}, kind {cutoff.get('kind')} ({cutoff.get('label')}). "
+        f"A value past it is stored {symbol} with that limit.{detect}"
+    )
+
+
+def _plain_language(
+    config: Mapping[str, Any],
+    catalog: Mapping[tuple, Any],
+    units: Mapping[str, str],
+    analytes: Mapping[str, str],
+    pointer: Mapping[str, Any],
+) -> Dict[str, Any]:
+    """Plain language for the review. Cutoffs are listed only when declared."""
+    body: Dict[str, Any] = {
+        "stages": [
+            {"stage": stage["id"], "text": _stage_text(stage, catalog, units, analytes)}
+            for stage in config.get("stages", [])
+        ],
+        "result_pointer": RESULT_POINTER_NOTE.format(
+            stage=pointer.get("stage"), output=pointer.get("output")
+        ),
+    }
+    cutoffs = config.get("cutoffs") or []
+    if cutoffs:
+        body["cutoffs"] = [cutoff_text(item) for item in cutoffs if isinstance(item, Mapping)]
+    return body
+
+
 def binding_text(
     binding: Optional[Mapping[str, Any]],
     units: Mapping[str, str],
@@ -477,6 +522,8 @@ def diff_configurations(
         add(None, "configuration", "name", old.get("name"), new.get("name"))
     if old_order != new_order:
         add(None, "configuration", "calculation_order", _text(old_order), _text(new_order))
+    if (old.get("cutoffs") or []) != (new.get("cutoffs") or []):
+        add(None, "cutoff", "cutoffs", old.get("cutoffs") or [], new.get("cutoffs") or [])
     if old.get("result") != new.get("result"):
         before = old.get("result") or {}
         after = new.get("result") or {}
@@ -655,15 +702,7 @@ def build_review_document(db: Session, analysis_id: UUID, analyte_id: UUID) -> D
         "validation_state": tests["state"],
         "test_cases": tests["section"],
         "dry_run": tests["dry_run"],
-        "plain_language": {
-            "stages": [
-                {"stage": stage["id"], "text": _stage_text(stage, catalog, units, analytes)}
-                for stage in config.get("stages", [])
-            ],
-            "result_pointer": RESULT_POINTER_NOTE.format(
-                stage=pointer.get("stage"), output=pointer.get("output")
-            ),
-        },
+        "plain_language": _plain_language(config, catalog, units, analytes, pointer),
         "formulas": _formula_rows(config, saved_texts),
         "stage_declarations": _declarations(config),
         "diff": _diff_section(db, analysis_id, analyte_id, version, order, config, units, analytes),
