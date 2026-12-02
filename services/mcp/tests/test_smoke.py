@@ -65,7 +65,7 @@ def _credentials() -> tuple[str, str]:
 async def _call(server, name: str, arguments: dict):
     tool = server._tool_manager.get_tool(name)
     assert tool is not None, name
-    return await tool.run(arguments, Ctx({}), convert_result=False)
+    return await tool.run(arguments, Ctx(None), convert_result=False)
 
 
 async def test_login_whoami_and_list_samples():
@@ -81,7 +81,12 @@ async def test_login_whoami_and_list_samples():
     assert health.status_code == 200, health.text
 
     server = build_server(
-        Settings(backend_base_url=backend, read_only=True, access_token=None)
+        Settings(
+            backend_base_url=backend,
+            read_only=True,
+            access_token=None,
+            transport="stdio",
+        )
     )
     names = {tool.name for tool in server._tool_manager.list_tools()}
     assert names.isdisjoint(WRITE_TOOL_NAMES)
