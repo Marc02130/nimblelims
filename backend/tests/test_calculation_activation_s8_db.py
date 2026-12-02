@@ -35,7 +35,7 @@ from tests.test_calculation_result_entry_s6_db import (
     _refused,
 )
 
-HEAD = "0128_calculation_run_no_r_lock"
+HEAD = "0129_analysis_release"
 PREVIOUS = "0125_analysis_version_no_change"
 LOCK = "a" * 64
 REVIEW = "b" * 64

@@ -456,9 +456,15 @@ def test_a_binding_has_one_of_four_kinds() -> None:
 
 def test_a_run_field_binding_names_the_entry_type_and_the_field() -> None:
     stage = stage_copy()
-    stage["bindings"]["value"] = field("OD 450", match_field="Sample ID")
+    stage["bindings"]["value"] = field("OD 450", match={"sample_name": True, "qc_type": "spike"})
     parsed = parse_config(config(stage), context()).to_json()
-    assert parsed["stages"][0]["bindings"]["value"]["match_field"] == "Sample ID"
+    assert parsed["stages"][0]["bindings"]["value"]["match"] == {"sample_name": True, "qc_type": "spike"}
+    stage["bindings"]["value"] = field("OD 450", match_field="Sample ID")
+    assert refused(config(stage)).code == "unknown_field"
+    stage["bindings"]["value"] = field("OD 450", match={})
+    assert refused(config(stage)).code == "binding_invalid"
+    stage["bindings"]["value"] = field("OD 450", match={"sample_name": False})
+    assert refused(config(stage)).code == "binding_invalid"
     for bad in (
         {"kind": "run_field", "entry_type": "experiment", "field_name": "x"},
         {"kind": "run_field", "entry_type": "experiment_data"},

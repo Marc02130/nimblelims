@@ -247,6 +247,12 @@ def test_name_order_and_result_pointer_changes_are_listed() -> None:
 
 def test_binding_text_reads_each_kind_and_marks_a_direct_value_as_lab_bound() -> None:
     assert "field OD 450 of the experiment sample data entry" in binding_text(field("OD 450"), {}, {})
+    matched = binding_text(
+        field("OD 450", match={"sample_name": True, "qc_type": "spike"}),
+        {},
+        {},
+    )
+    assert matched is not None and "matched on the sample name and QC type spike" in matched
     assert "output mean of stage cv" in binding_text({"kind": "stage_output", "stage": "cv", "output": "mean"}, {}, {})
     reference = {"kind": "reference", "analyte_id": A, "value": "calculated"}
     assert binding_text(reference, {}, {A: "Protein"}) == "the calculated value of analyte Protein in the same run"

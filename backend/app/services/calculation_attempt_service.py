@@ -69,6 +69,7 @@ from app.services.calculation_runner import (
     run_plan,
     uses_r,
 )
+from app.services.calculation_analysis_release import require_released
 from app.services.calculation_runtime import CalculationCallRefused, begin_calculation_call
 from app.services.r_calculator_client import RCalculatorClient
 from app.services.result_entry_service import (
@@ -376,7 +377,7 @@ def _own_raw(binding: Mapping[str, Any]) -> bool:
         binding.get("kind") == BINDING_RUN_FIELD
         and binding.get("entry_type") == RESULTS_ENTRY_TYPE
         and binding.get("field_name") == RAW_FIELD
-        and binding.get("match_field") is None
+        and binding.get("match") is None
     )
 
 
@@ -729,6 +730,7 @@ def calculate_row(
     row = service.get_row(run_id, row_id)
     run = _check_row(db, service, row)
     rule = _active_rule(db, run.analysis_id, row.analyte_id)
+    require_released(db, run.analysis_id)
     prepared = _prepare_row(db, run, row, rule, supplied_run_id)
     return _compute_and_write(db, user, r_client, [prepared])[0]
 
@@ -788,6 +790,8 @@ def calculate_run(
         if row.calculation_attempt_id is not None:
             skipped.append({"result_entry_id": row.id, "reason": "already_calculated"})
             continue
+        if not prepared:
+            require_released(db, run.analysis_id)
         try:
             reads = shared_reads if row.test.lims_run_id == run_id else None
             prepared.append(_prepare_row(db, run, row, rule, supplied_run_id, reads))

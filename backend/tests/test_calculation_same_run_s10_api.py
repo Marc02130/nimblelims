@@ -44,13 +44,11 @@ from tests.test_result_promotion import (
 )
 
 
-def _binding(entry_type: str, field_name: str, match_field: Optional[str] = None) -> dict:
-    return {
-        "kind": "run_field",
-        "entry_type": entry_type,
-        "field_name": field_name,
-        "match_field": match_field,
-    }
+def _binding(entry_type: str, field_name: str, match: Optional[dict] = None) -> dict:
+    body = {"kind": "run_field", "entry_type": entry_type, "field_name": field_name}
+    if match is not None:
+        body["match"] = match
+    return body
 
 
 def _copy_of(binding: dict) -> dict:
@@ -402,35 +400,124 @@ def test_experiment_data_on_the_samples_row_is_read(
     assert r.json()["result_entry"]["calculated_result"] == "0.050"
 
 
-def test_a_match_field_names_the_sample(
+def _qc_sample(db, user, like_id, name: str, code: str):
+    """Another sample in the same project, with a QC type code."""
+    from models.list import List, ListEntry
+
+    original = db.get(Sample, UUID(like_id))
+    qc_list = List(
+        name=f"qc-{uuid4().hex[:8]}",
+        description="QC types",
+        created_by=user.id,
+        modified_by=user.id,
+    )
+    db.add(qc_list)
+    db.flush()
+    qc = ListEntry(
+        name=f"{code}-{uuid4().hex[:6]}",
+        list_id=qc_list.id,
+        code=code,
+        created_by=user.id,
+        modified_by=user.id,
+    )
+    db.add(qc)
+    db.flush()
+    sample = Sample(
+        name=name,
+        sample_type=original.sample_type,
+        status=original.status,
+        matrix=original.matrix,
+        project_id=original.project_id,
+        qc_type=qc.id,
+        created_by=user.id,
+        modified_by=user.id,
+    )
+    db.add(sample)
+    db.commit()
+    return sample
+
+
+def test_a_qc_type_match_reads_the_spike_and_not_the_sample_being_calculated(
     client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
 ):
     ids = analysis_and_analyte
-    value_name = f"OD-{uuid4().hex[:8]}"
-    match_name = f"Sample-{uuid4().hex[:8]}"
-    sample = db_session.get(Sample, UUID(sample_id))
+    name = f"OD-{uuid4().hex[:8]}"
     _activated(
         client,
         auth_headers,
         ids,
-        _copy_of(_binding("experiment_sample_data", value_name, match_field=match_name)),
+        _copy_of(_binding("experiment_sample_data", name, match={"qc_type": "spike"})),
     )
     run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
-    value_field = _field(db_session, test_admin_user, value_name)
-    match_field = _field(db_session, test_admin_user, match_name)
-    entry = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
-    _cell(db_session, test_admin_user, entry, value_field, sample_id, "0.050")
-    db_session.add(EntryFieldDefinition(entry_id=entry.id, field_definition_id=match_field.id, sort_order=1))
-    db_session.add(
-        EntryFieldValue(
-            entry_id=entry.id,
-            field_definition_id=match_field.id,
-            sample_id=UUID(sample_id),
-            value_text=sample.name,
-            created_by=test_admin_user.id,
-        )
-    )
-    db_session.commit()
+    spike = _qc_sample(db_session, test_admin_user, sample_id, f"Spike {uuid4().hex[:6]}", "spike")
+    field = _field(db_session, test_admin_user, name)
+    own = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
+    _cell(db_session, test_admin_user, own, field, sample_id, "0.010")
+    spiked = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
+    _cell(db_session, test_admin_user, spiked, field, spike.id, "0.080")
     r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
     assert r.status_code == 200, r.text
-    assert r.json()["result_entry"]["calculated_result"] == "0.050"
+    assert r.json()["result_entry"]["calculated_result"] == "0.080"
+    assert "0.010" not in r.text
+
+
+def test_a_sample_name_match_reads_that_sample_and_not_a_spike(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"sample_name": True})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    spike = _qc_sample(db_session, test_admin_user, sample_id, f"Spike {uuid4().hex[:6]}", "spike")
+    _insert_row_data(db_session, test_admin_user, run_id, UUID(sample_id), '{"od": "0.040"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, spike.id, '{"od": "0.090"}', well="B1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.040"
+
+
+def test_sample_name_and_qc_type_together_exclude_a_different_spike(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    name = f"OD-{uuid4().hex[:8]}"
+    subject = db_session.get(Sample, UUID(sample_id))
+    subject.qc_type = None
+    db_session.commit()
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"sample_name": True, "qc_type": "spike"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    other = _qc_sample(db_session, test_admin_user, sample_id, f"Other {uuid4().hex[:6]}", "spike")
+    _insert_row_data(db_session, test_admin_user, run_id, other.id, '{"od": "0.090"}')
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_missing"
+    assert "0.090" not in r.text
+
+
+def test_two_samples_with_the_same_qc_type_are_reference_ambiguous(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"qc_type": "spike"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    first = _qc_sample(db_session, test_admin_user, sample_id, f"Spike A {uuid4().hex[:6]}", "spike")
+    second = _qc_sample(db_session, test_admin_user, sample_id, f"Spike B {uuid4().hex[:6]}", "spike")
+    _insert_row_data(db_session, test_admin_user, run_id, first.id, '{"od": "0.050"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, second.id, '{"od": "0.060"}', well="B1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_ambiguous"
+    assert "2 values" in r.json()["attempt"]["stop_detail"]
+    assert r.json()["result_entry"]["calculated_result"] is None

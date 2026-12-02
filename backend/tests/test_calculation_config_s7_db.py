@@ -23,7 +23,7 @@ from tests.test_calculation_result_entry_s6_db import (
     _world,
 )
 
-HEAD = "0128_calculation_run_no_r_lock"
+HEAD = "0129_analysis_release"
 PREVIOUS = "0123_result_entry_data_model"
 
 CONFIG = json.dumps({"name": "n", "stages": [], "result": {"stage": "s", "output": "o"}})

@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Numeric, Integer
+from sqlalchemy import CheckConstraint, Column, String, DateTime, ForeignKey, Boolean, Numeric, Integer
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -16,9 +16,23 @@ class Analysis(BaseModel):
     shelf_life = Column(Integer, nullable=True)  # Days until expiration = date_sampled + shelf_life
     custom_attributes = Column(JSONB, nullable=True, default={})  # Custom attributes as JSON
     # Incremented by the database on every committed change (OQ-CALC-31); the
-    # application role cannot write it.
+    # application role cannot write it. A new version clears the release.
     version = Column(Integer, nullable=False, server_default="1")
-    
+    # Both null, or both set (Marc, 2026-12-01). An Admin releases the analysis.
+    # A committed change that increments version clears both.
+    released_on = Column(DateTime(timezone=True), nullable=True)
+    released_by = Column(
+        PostgresUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "(released_on IS NULL AND released_by IS NULL) OR "
+            "(released_on IS NOT NULL AND released_by IS NOT NULL)",
+            name="ck_analyses_released_both",
+        ),
+    )
+
     # Relationships
     analytes = relationship("Analyte", secondary="analysis_analytes", back_populates="analyses")
     tests = relationship("Test", back_populates="analysis")

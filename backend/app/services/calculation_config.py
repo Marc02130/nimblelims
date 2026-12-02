@@ -334,6 +334,37 @@ class ParsedConfig:
 # ---- small readers ----------------------------------------------------------
 
 
+def _parse_match(raw: Any, where: str, stage: str) -> dict[str, Any]:
+    """Sample name, QC type, or both (Marc, 2026-12-01).
+
+    ``sample_name`` true matches ``samples.name`` of the row being calculated.
+    ``qc_type`` is ``list_entries.code`` on ``samples.qc_type``, not the display
+    name. At least one is required. More than one match stays ambiguous.
+    """
+    obj = _object(raw, f"{where}: match", stage)
+    _check_keys(obj, ("sample_name", "qc_type"), f"{where}: match", stage)
+    match: dict[str, Any] = {}
+    if "sample_name" in obj:
+        if obj["sample_name"] is not True:
+            raise ConfigRefusal(
+                "binding_invalid",
+                f"{where}: match sample_name is true, or it is omitted. It is not a name to type.",
+                stage,
+            )
+        match["sample_name"] = True
+    if obj.get("qc_type") is not None:
+        match["qc_type"] = _text(
+            obj["qc_type"], f"{where}: match qc_type", MAX_LABEL_LENGTH, stage, "binding_invalid"
+        )
+    if not match:
+        raise ConfigRefusal(
+            "binding_invalid",
+            f"{where}: match names sample_name, a qc_type, or both.",
+            stage,
+        )
+    return match
+
+
 def _object(value: Any, where: str, stage: Optional[str] = None) -> Mapping[str, Any]:
     if not isinstance(value, dict):
         raise ConfigRefusal("config_invalid", f"{where} must be an object.", stage)
@@ -450,7 +481,7 @@ def _parse_binding(
         )
     unit_keys = ("unit_id",)
     if kind == BINDING_RUN_FIELD:
-        _check_keys(obj, ("kind", "entry_type", "field_name", "match_field", *unit_keys), where, stage)
+        _check_keys(obj, ("kind", "entry_type", "field_name", "match", *unit_keys), where, stage)
         if obj.get("entry_type") not in ENTRY_TYPES:
             raise ConfigRefusal(
                 "binding_invalid",
@@ -464,10 +495,8 @@ def _parse_binding(
                 obj.get("field_name"), f"{where}: field_name", MAX_FIELD_NAME_LENGTH, stage, "binding_invalid"
             ),
         }
-        if obj.get("match_field") is not None:
-            binding["match_field"] = _text(
-                obj["match_field"], f"{where}: match_field", MAX_FIELD_NAME_LENGTH, stage, "binding_invalid"
-            )
+        if obj.get("match") is not None:
+            binding["match"] = _parse_match(obj["match"], where, stage)
     elif kind == BINDING_STAGE_OUTPUT:
         _check_keys(obj, ("kind", "stage", "output"), where, stage)
         source = obj.get("stage")

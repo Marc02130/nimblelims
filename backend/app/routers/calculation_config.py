@@ -42,6 +42,7 @@ from app.schemas.calculation_config import (
     NewAnalysisVersionResponse,
 )
 from app.services import calculation_activation as activation
+from app.services.calculation_analysis_release import release_analysis
 from app.services import calculation_test_run_service as test_runs
 from app.services.calculation_attempt_service import calculation_r_client
 from app.services import calculation_config_service as service
@@ -199,6 +200,17 @@ def read_analysis_version(
     db: Session = Depends(get_db),
 ):
     return service.get_version(db, analysis_id, version)
+
+
+@router.post("/analyses/{analysis_id}/release")
+def release_calculation_analysis(
+    analysis_id: UUID,
+    body: Optional[Dict[str, Any]] = Body(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Release the analysis. Admin only. Sets the clock and that Admin. No version bump."""
+    return release_analysis(db, current_user, analysis_id, body)
 
 
 _CALC_CONFIG = "/analyses/{analysis_id}/analytes/{analyte_id}/calculation-config"

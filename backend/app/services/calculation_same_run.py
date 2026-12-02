@@ -11,6 +11,9 @@ module does not choose a row.
 OQ-CALC-41 is open. Same-run scope is not a new row-level policy. The query
 filters to the derived run, and the caller's session keeps the shipped
 policies.
+
+A binding's ``match`` selects the sample by name, by QC type code, or by
+both (Marc, 2026-12-01). With no match, the read is the Test's own sample.
 """
 from __future__ import annotations
 
@@ -26,6 +29,8 @@ from app.services.calculation_config import BINDING_RUN_FIELD
 from app.services.calculation_runner import InputRead, ReadStop
 from models.entry import Entry, EntryFieldValue
 from models.field_definition import FieldDefinition
+from models.list import ListEntry
+from models.sample import Sample
 
 REFERENCE_MISSING = "reference_missing"
 REFERENCE_AMBIGUOUS = "reference_ambiguous"
@@ -49,6 +54,9 @@ class FieldCell:
     entry_type: str
     field_name: str
     sample_id: Optional[UUID]
+    sample_name: Optional[str]
+    qc_code: Optional[str]
+    project_id: Optional[UUID]
     row_key: Optional[str]
     text: Optional[str]
 
@@ -67,6 +75,8 @@ class DataRow:
 
     id: UUID
     sample_id: Optional[UUID]
+    sample_name: Optional[str]
+    qc_code: Optional[str]
     well_position: Optional[str]
     project_id: Optional[UUID]
     tokens: Tuple[Tuple[str, DataToken], ...]
@@ -132,9 +142,14 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             Entry.entry_type,
             Entry.name,
             FieldDefinition.name,
+            Sample.name,
+            Sample.project_id,
+            ListEntry.code,
         )
         .join(Entry, Entry.id == EntryFieldValue.entry_id)
         .join(FieldDefinition, FieldDefinition.id == EntryFieldValue.field_definition_id)
+        .outerjoin(Sample, Sample.id == EntryFieldValue.sample_id)
+        .outerjoin(ListEntry, ListEntry.id == Sample.qc_type)
         .where(Entry.lims_run_id == run_id, Entry.entry_type.in_(_ENTRY_TYPES))
         .order_by(EntryFieldValue.id)
     ).all()
@@ -146,6 +161,9 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             entry_type=entry_type,
             field_name=field_name,
             sample_id=sample_id,
+            sample_name=sample_name,
+            qc_code=qc_code,
+            project_id=project_id,
             row_key=row_key,
             text=_entry_text(value_text, value_number),
         )
@@ -159,12 +177,15 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             entry_type,
             entry_name,
             field_name,
+            sample_name,
+            project_id,
+            qc_code,
         ) in found
     )
     raw_rows = db.execute(
         text(
             """
-            SELECT d.id, d.sample_id, d.well_position, s.project_id,
+            SELECT d.id, d.sample_id, d.well_position, s.project_id, s.name, q.code,
                    e.key, jsonb_typeof(e.value),
                    CASE
                        WHEN jsonb_typeof(e.value) IN ('object', 'array') THEN NULL
@@ -172,6 +193,7 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
                    END
             FROM lims_run_data d
             LEFT JOIN samples s ON s.id = d.sample_id
+            LEFT JOIN list_entries q ON q.id = s.qc_type
             CROSS JOIN LATERAL jsonb_each(d.row_data) AS e(key, value)
             WHERE d.lims_run_id = :run_id
             ORDER BY d.id, e.key
@@ -181,10 +203,12 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
     ).all()
     grouped: Dict[UUID, Dict[str, Any]] = {}
     order: List[UUID] = []
-    for row_id, sample_id, well, project_id, key, type_name, token_text in raw_rows:
+    for row_id, sample_id, well, project_id, sample_name, qc_code, key, type_name, token_text in raw_rows:
         if row_id not in grouped:
             grouped[row_id] = {
                 "sample_id": sample_id,
+                "sample_name": sample_name,
+                "qc_code": qc_code,
                 "well": well,
                 "project_id": project_id,
                 "tokens": [],
@@ -195,6 +219,8 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
         DataRow(
             id=row_id,
             sample_id=grouped[row_id]["sample_id"],
+            sample_name=grouped[row_id]["sample_name"],
+            qc_code=grouped[row_id]["qc_code"],
             well_position=grouped[row_id]["well"],
             project_id=grouped[row_id]["project_id"],
             tokens=tuple(grouped[row_id]["tokens"]),
@@ -219,31 +245,28 @@ def _ambiguous(field_name: str, count: int) -> ReadStop:
     )
 
 
-def _same_record(left: FieldCell, right: FieldCell) -> bool:
-    if left.entry_id != right.entry_id:
-        return False
-    if left.entry_type == "experiment_data":
-        return left.row_key == right.row_key
-    return left.sample_id == right.sample_id
+def _match_criteria(binding: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
+    match = binding.get("match")
+    if not isinstance(match, Mapping) or not match:
+        return None
+    return match
 
 
-def _field_matches(
-    cell: FieldCell,
-    cells: Sequence[FieldCell],
-    match_field: Optional[str],
-    sample_id: Optional[UUID],
+def _sample_selected(
     sample_name: Optional[str],
+    qc_code: Optional[str],
+    criteria: Mapping[str, Any],
+    test_name: Optional[str],
 ) -> bool:
-    if match_field is None:
-        if cell.entry_type == "experiment_sample_data":
-            return cell.sample_id == sample_id
-        return cell.sample_id == sample_id or cell.sample_id is None
-    if sample_name is None:
+    """True when the sample meets every criterion the binding named."""
+    by_name = criteria.get("sample_name") is True
+    qc_type = criteria.get("qc_type")
+    by_qc = isinstance(qc_type, str)
+    if by_name and sample_name != test_name:
         return False
-    return any(
-        other.field_name == match_field and other.text == sample_name and _same_record(cell, other)
-        for other in cells
-    )
+    if by_qc and qc_code != qc_type:
+        return False
+    return by_name or by_qc
 
 
 def _one(field_name: str, chosen: Sequence[Any]) -> None:
@@ -258,21 +281,24 @@ def _read_entry_field(
     reads: RunReads,
     sample_id: Optional[UUID],
     sample_name: Optional[str],
+    project_id: Optional[UUID],
     derived_run_id: UUID,
 ) -> InputRead:
     field_name = str(binding.get("field_name"))
     entry_type = str(binding.get("entry_type"))
-    match_field = binding.get("match_field")
+    criteria = _match_criteria(binding)
     pool = [cell for cell in reads.fields if cell.entry_type == entry_type and cell.field_name == field_name]
-    if match_field is None and entry_type == "experiment_data":
+    if criteria is None and entry_type == "experiment_data":
         named = [cell for cell in pool if cell.sample_id == sample_id]
         pool = named if named else [cell for cell in pool if cell.sample_id is None]
+    elif criteria is None:
+        pool = [cell for cell in pool if cell.sample_id == sample_id]
     else:
-        match_name = match_field if isinstance(match_field, str) else None
         pool = [
             cell
             for cell in pool
-            if _field_matches(cell, reads.fields, match_name, sample_id, sample_name)
+            if cell.project_id == project_id
+            and _sample_selected(cell.sample_name, cell.qc_code, criteria, sample_name)
         ]
     _one(field_name, pool)
     cell = pool[0]
@@ -317,7 +343,7 @@ def _read_row_data(
     field_name = str(binding.get("field_name"))
     if "." in field_name:
         raise ReadStop(REFERENCE_MISSING, f"{field_name} is a dotted path. A nested key of row_data is not read.")
-    match_field = binding.get("match_field")
+    criteria = _match_criteria(binding)
     chosen: List[DataRow] = []
     for row in reads.rows:
         if row.project_id != project_id:
@@ -325,11 +351,10 @@ def _read_row_data(
         tokens = dict(row.tokens)
         if field_name not in tokens:
             continue
-        if isinstance(match_field, str):
-            marker = tokens.get(match_field)
-            if marker is None or _token_text(marker) != sample_name:
+        if criteria is None:
+            if row.sample_id != sample_id:
                 continue
-        elif row.sample_id != sample_id:
+        elif not _sample_selected(row.sample_name, row.qc_code, criteria, sample_name):
             continue
         chosen.append(row)
     wells = [row.well_position for row in chosen if row.well_position]
@@ -366,4 +391,4 @@ def read_run_field(
     """Read one ``run_field`` that is not the row's own raw value."""
     if binding.get("entry_type") == "lims_run_data":
         return _read_row_data(binding, reads, sample_id, sample_name, project_id, derived_run_id)
-    return _read_entry_field(binding, reads, sample_id, sample_name, derived_run_id)
+    return _read_entry_field(binding, reads, sample_id, sample_name, project_id, derived_run_id)

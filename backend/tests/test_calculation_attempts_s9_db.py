@@ -24,7 +24,7 @@ from tests.test_calculation_result_entry_s6_db import (
     _world,
 )
 
-HEAD = "0128_calculation_run_no_r_lock"
+HEAD = "0129_analysis_release"
 PREVIOUS = "0126_calculation_activation"
 LOCK = "a" * 64
 DIGEST = "sha256:" + "b" * 64
@@ -580,6 +580,10 @@ def test_calculate_row_runs_as_the_app_role_against_the_real_guards(migrated_eng
                     "calculation_config_state = 'active' WHERE analysis_id = :a AND analyte_id = :b"
                 ),
                 {"c": json.dumps(stored), "a": ids["analysis"], "b": ids["analyte"]},
+            )
+            conn.execute(
+                text("UPDATE analyses SET released_on = now(), released_by = :u WHERE id = :a"),
+                {"u": ids["admin"], "a": ids["analysis"]},
             )
             with _as_app(conn, ids):
                 session = Session(bind=conn, join_transaction_mode="create_savepoint")

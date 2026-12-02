@@ -81,6 +81,7 @@ RESULT_POINTER_NOTE = (
 ENTRY_TYPE_TEXT = {
     "experiment_data": "experiment data entry",
     "experiment_sample_data": "experiment sample data entry",
+    "lims_run_data": "LIMS run data row",
 }
 
 
@@ -278,8 +279,15 @@ def binding_text(
     if kind == BINDING_RUN_FIELD:
         entry = ENTRY_TYPE_TEXT.get(binding.get("entry_type"), str(binding.get("entry_type")))
         text = f"field {binding.get('field_name')} of the {entry} in the same run"
-        if binding.get("match_field") is not None:
-            text += f", matched on {binding['match_field']}"
+        match = binding.get("match")
+        if isinstance(match, dict):
+            parts = []
+            if match.get("sample_name") is True:
+                parts.append("the sample name")
+            if match.get("qc_type"):
+                parts.append(f"QC type {match['qc_type']}")
+            if parts:
+                text += ", matched on " + " and ".join(parts)
     elif kind == BINDING_STAGE_OUTPUT:
         text = f"output {binding.get('output')} of stage {binding.get('stage')}"
     elif kind == BINDING_REFERENCE:

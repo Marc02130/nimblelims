@@ -128,11 +128,18 @@ def _put(client, headers, ids, configuration, order=1, analyte="lead_id"):
     return r.json()
 
 
+def _release(client, headers, ids):
+    r = client.post(f"/v1/analyses/{ids['analysis_id']}/release", headers=headers)
+    assert r.status_code == 200, r.text
+    return r
+
+
 def _activated(client, headers, ids, configuration, order=1, analyte="lead_id"):
     _put(client, headers, ids, configuration, order, analyte)
     token = _issue(client, headers, ids, analyte)
     r = _activate(client, headers, ids, token, analyte)
     assert r.status_code == 200, r.text
+    _release(client, headers, ids)
 
 
 def _run_with_raw(client, headers, ids, template, sample, raw: Optional[Dict[str, str]] = None) -> tuple[str, Dict[str, Any]]:
