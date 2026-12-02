@@ -37,10 +37,10 @@ Any other `run_field` is read from the derived run.
 `match` is optional on the binding (Marc, 2026-12-01). It is an object. At least one of these is required:
 
 - `sample_name: true` means `samples.name` equals the name of the sample being calculated. It is not a name typed into the binding. `samples.name` stays unique.
-- `qc_type` is `list_entries.code` on `samples.qc_type`. It is the code, not the display name. A spike is selected with `"qc_type": "spike"` even when its sample name differs from the sample being calculated.
+- `qc_type` is `list_entries.code` on `samples.qc_type`. It is the code, not the display name. Any code on that list is accepted. `spike` and `duplicate` are examples. The match is not limited to `spike`.
 - `parent` is `child` or `same_parent` (Marc, 2026-12-01). `child` is a sample whose `parent_sample_id` is the sample being calculated. That is a direct child, not a grandchild. `same_parent` is a different sample with the same `parent_sample_id`. A sample with no parent does not share a parent. A parent match does not select the sample being calculated.
 
-Every key that is present must hold. A child of this sample with QC type spike is `{"parent": "child", "qc_type": "spike"}`. A sibling spike is `{"parent": "same_parent", "qc_type": "spike"}`. A sibling field is not the match. `match_field` is `unknown_field`.
+Every key that is present must hold. A child spike is `{"parent": "child", "qc_type": "spike"}`. A child duplicate is `{"parent": "child", "qc_type": "duplicate"}`. A sibling duplicate is `{"parent": "same_parent", "qc_type": "duplicate"}`. A sibling field is not the match. `match_field` is `unknown_field`.
 
 Exactly one match is required.
 

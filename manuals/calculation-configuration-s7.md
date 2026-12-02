@@ -97,7 +97,7 @@ Each input is bound with one of four kinds:
 
 | Kind | Fields | Use |
 |------|--------|-----|
-| `run_field` | `entry_type`, `field_name`, optional `match`, optional `unit_id` | A value from the run. `entry_type` is `experiment_data`, `experiment_sample_data`, or, from S10, `lims_run_data`. `match` may set `sample_name: true`, `qc_type` (a `list_entries.code`), and `parent` (`child` or `same_parent`). See [calculation-same-run-s10.md](calculation-same-run-s10.md). |
+| `run_field` | `entry_type`, `field_name`, optional `match`, optional `unit_id` | A value from the run. `entry_type` is `experiment_data`, `experiment_sample_data`, or, from S10, `lims_run_data`. `match` may set `sample_name: true`, `qc_type` (any `list_entries.code`, such as `spike` or `duplicate`), and `parent` (`child` or `same_parent`). See [calculation-same-run-s10.md](calculation-same-run-s10.md). |
 | `stage_output` | `stage`, `output`, optional `unit_id` | An output of an earlier stage. |
 | `reference` | `analyte_id`, `value` | The same-run value of another analyte on this analysis. That analyte must have a strictly earlier `calculation_order`. Never the analyte itself. |
 | `direct` | `value` | A decimal string written into the configuration (`"5.00"`). A JSON number is refused. The one token is `limit_compare.comparison`. |
