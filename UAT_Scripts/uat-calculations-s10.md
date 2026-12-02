@@ -8,7 +8,7 @@
 
 **Terms:** a stage output is a calculated value, not a result. It becomes a result only when the experiment is published (S13).
 
-**Out of scope:** thresholds (S11), recalculation and knockout (S12), publishing (S13), the calculations screen (S15), the audit trail (#25), import on init (#256), the constants table (#258), limits (#259), experiment calculation, and a new row-level policy (OQ-CALC-41 stays open). OQ-CALC-40 stays open: more than one match is `reference_ambiguous`.
+**Out of scope:** qualified values and thresholds (S11; see [uat-calculations-s11.md](uat-calculations-s11.md)), recalculation and knockout (S12), publishing (S13), the calculations screen (S15), the audit trail (#25), import on init (#256), the constants table (#258), limits (#259), experiment calculation, and a new row-level policy (OQ-CALC-41 stays open). OQ-CALC-40 stays open: more than one match is `reference_ambiguous`.
 
 ## Setup
 

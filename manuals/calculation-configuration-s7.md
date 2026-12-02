@@ -30,7 +30,7 @@ A configuration is five columns on the `analysis_analytes` row, so it is per ana
 | `calculation_order` | A positive integer, unique inside the analysis. Separate from `display_order`. |
 | `calculation_config_name` | The configuration's name, unique inside the analysis (case-insensitive). |
 | `calculation_config_version` | Starts at 1. Rises only when the content changes. |
-| `calculation_config` | The body as JSON: stages, bindings, on-fail declarations, and the result pointer. |
+| `calculation_config` | The body as JSON: stages, bindings, on-fail declarations, the result pointer, and any cutoffs. |
 | `calculation_config_state` | `draft` or `active`. |
 
 - The five are all null, or all set (`ck_analysis_analytes_calc_config_complete`). A configured row cannot have a missing order.
@@ -103,6 +103,7 @@ Each input is bound with one of four kinds:
 | `direct` | `value` | A decimal string written into the configuration (`"5.00"`). A JSON number is refused. The one token is `limit_compare.comparison`. |
 
 - A direct value is part of the configuration, so it is versioned with the analysis version. From S9 the calculation attempt also records it in `values_used` (OQ-CALC-46, provisional). See [calculation-configuration-s9.md](calculation-configuration-s9.md).
+- A stage may name `paired_input`. That input must be bound, or the save is refused and the message says the pairing is missing. What the cutoff list stores at run time is [calculation-qualified-s11.md](calculation-qualified-s11.md).
 - There is no constants picker and no constants identifiers. The #258 constants are not a menu in S7.
 - Which record a `reference` reads (replicate or average) is not decided yet (OQ-CALC-40). The S9 runner reads it only when the Test has exactly one row for that analyte, and stops with `reference_ambiguous` otherwise.
 - A formula term is bound by name. Bare names and `[bracketed names]` are terms. A formula term binding may not carry a `unit_id`.

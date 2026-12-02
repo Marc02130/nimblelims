@@ -73,4 +73,4 @@ The field is one top-level key.
 
 ## Out of scope
 
-Thresholds and qualified results (S11). Recompute and knockout (S12). Publish (S13). The calculations screen (S15). The audit trail (#25). Import on init (#256). The constants table (#258). Limits (#259). Experiment calculation and a live process-step read.
+Qualified values and thresholds are [calculation-qualified-s11.md](calculation-qualified-s11.md). Recompute and knockout (S12). Publish (S13). The calculations screen (S15). The audit trail (#25). Import on init (#256). The constants table (#258). Limits (#259). Experiment calculation and a live process-step read.

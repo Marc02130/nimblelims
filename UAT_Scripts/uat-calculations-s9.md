@@ -8,7 +8,7 @@
 
 **Terms:** a stage output is a calculated value, not a result. It becomes a result only when the experiment is published (S13). The run summary (`pass`, `fail`, `stopped`) is not the Test status.
 
-**Out of scope:** limits (#259), the constants table (#258), same-run entry and `lims_run_data` reads (S10; see [uat-calculations-s10.md](uat-calculations-s10.md)), thresholds (S11), recalculation and knockout after a calculation (S12), publishing (S13), and the audit trail (#25).
+**Out of scope:** limits (#259), the constants table (#258), same-run entry and `lims_run_data` reads (S10; see [uat-calculations-s10.md](uat-calculations-s10.md)), qualified values written from a declared cutoff (S11; see [uat-calculations-s11.md](uat-calculations-s11.md)), recalculation and knockout after a calculation (S12), publishing (S13), and the audit trail (#25).
 
 ## Setup
 
@@ -120,5 +120,5 @@
 ## Notes for the reviewer
 
 - OQ-CALC-25, 46, 39, and 40 are applied provisionally, as listed in the manual.
-- A formula error stops with code `formula_error` and a readable message. `unit_type_mismatch` is the accepted spelling. A qualified `<` or `>` writes nothing until S11.
+- A formula error stops with code `formula_error` and a readable message. `unit_type_mismatch` is the accepted spelling. A qualified `<` or `>` with no declared cutoff of that type still writes nothing. A declared cutoff is [uat-calculations-s11.md](uat-calculations-s11.md).
 - There is no user interface for calculating a row in S9. Calculate refuses an analysis that has not been released. Activate does not.
