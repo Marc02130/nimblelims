@@ -92,6 +92,17 @@ ALLOW_DEV_SEED_USERS = _env_flag("ALLOW_DEV_SEED_USERS")
 LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES") or "5")
 LOGIN_LOCKOUT_MINUTES = int(os.getenv("LOGIN_LOCKOUT_MINUTES") or "15")
 LOGIN_FAILURE_WINDOW_MINUTES = int(os.getenv("LOGIN_FAILURE_WINDOW_MINUTES") or "15")
+# Peers whose X-Real-IP / X-Forwarded-For are believed when keying the lockout.
+# Default: loopback and private ranges (the Compose frontend proxy). Set to the
+# proxy's address or subnet when the backend port is reachable from those ranges.
+LOGIN_TRUSTED_PROXIES = [
+    part.strip()
+    for part in (
+        os.getenv("LOGIN_TRUSTED_PROXIES")
+        or "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+    ).split(",")
+    if part.strip()
+]
 
 # Password reset email. Empty host means the feature tells every caller it is
 # unavailable (no account lookup). PUBLIC_APP_URL is required outside local/test.

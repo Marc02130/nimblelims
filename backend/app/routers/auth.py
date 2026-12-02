@@ -57,19 +57,20 @@ def _issue_token(user: User, permissions: list, *, must_change: bool) -> str:
 @router.post("/login", response_model=LoginResponse)
 def login(
     login_data: LoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
     """
     Authenticate user and return JWT token with permissions.
     May set must_change_password and issue a constrained token (Q7).
-    S15: Postgres-backed lockout after repeated failures.
+    S15: Postgres-backed lockout after repeated failures from one source.
     """
     import logging
-    from app.services.login_throttle import LoginThrottleService
+    from app.services.login_throttle import LoginThrottleService, login_source
 
     logger = logging.getLogger(__name__)
-    throttle = LoginThrottleService(db)
+    throttle = LoginThrottleService(db, login_source(request))
 
     # Fail closed if locked (before password check)
     throttle.check_allowed(login_data.username)
