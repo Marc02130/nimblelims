@@ -1,16 +1,50 @@
 """
 Role-Based Access Control (RBAC) dependencies for NimbleLims
 """
-from typing import List, Optional
+from typing import Iterable, List, Optional, Set
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
-from models.user import User, Role, Permission
+from models.user import User, Role, Permission, role_permissions
 from app.core.security import get_current_user, get_user_permissions
 from uuid import UUID
 
 # System client ID (hardcoded for consistency with migrations)
 SYSTEM_CLIENT_ID = UUID('00000000-0000-0000-0000-000000000001')
+
+# Name-based admin checks (require_admin, is_system_client_or_admin) key on this.
+ADMINISTRATOR_ROLE_NAME = "Administrator"
+
+
+def role_permission_names(db: Session, role_id: Optional[UUID]) -> Set[str]:
+    """Names of every permission granted to a role, matching get_user_permissions."""
+    if role_id is None:
+        return set()
+    rows = (
+        db.query(Permission.name)
+        .join(role_permissions, role_permissions.c.permission_id == Permission.id)
+        .filter(role_permissions.c.role_id == role_id)
+        .all()
+    )
+    return {row[0] for row in rows}
+
+
+def refuse_permissions_not_held(
+    current_user: User, db: Session, names: Iterable[str], action: str
+) -> None:
+    """403 unless the caller already holds every permission in ``names``.
+
+    Nobody may grant, assign, or rename their way into a permission they lack.
+    """
+    beyond = set(names) - set(get_user_permissions(current_user, db))
+    if beyond:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Cannot {action}: it carries permissions you do not hold "
+                f"({', '.join(sorted(beyond))})"
+            ),
+        )
 
 
 def is_system_client_or_admin(user: User) -> bool:
@@ -238,6 +272,7 @@ require_project_manage = require_permission("project:manage")
 require_project_read = require_permission("project:read")
 
 require_user_manage = require_permission("user:manage")
+require_role_manage = require_permission("role:manage")
 require_config_edit = require_permission("config:edit")
 require_schema_edit = require_permission("schema:edit")
 require_layout_edit = require_permission("layout:edit")

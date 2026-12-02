@@ -19,11 +19,40 @@ from app.core.security import (
     validate_password_complexity,
     bump_password_epoch,
 )
-from app.core.rbac import require_any_permission
+from app.core.rbac import (
+    SYSTEM_CLIENT_ID,
+    is_system_client_or_admin,
+    refuse_permissions_not_held,
+    require_any_permission,
+    role_permission_names,
+)
 from app.core.patch_fields import explicit_updates
 from uuid import UUID
 
 router = APIRouter()
+
+
+def _refuse_role_beyond_caller(
+    current_user: User, db: Session, role_id: Optional[UUID], action: str
+) -> None:
+    refuse_permissions_not_held(current_user, db, role_permission_names(db, role_id), action)
+
+
+def _refuse_system_client_beyond_caller(
+    current_user: User, client_id: Optional[UUID]
+) -> None:
+    """System client membership grants lab-wide data access (is_system_client_or_admin)."""
+    if client_id == SYSTEM_CLIENT_ID and not is_system_client_or_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot place a user in the System client without that access yourself"
+        )
+
+
+def _refuse_user_beyond_caller(current_user: User, db: Session, target: User) -> None:
+    """Editing a user (password, role, identity) is acting as them; refuse when they outrank the caller."""
+    _refuse_role_beyond_caller(current_user, db, target.role_id, "change this user")
+    _refuse_system_client_beyond_caller(current_user, target.client_id)
 
 
 @router.get("", response_model=List[UserWithRelationsResponse])
@@ -89,7 +118,8 @@ def create_user(
 ):
     """
     Create a new user.
-    Requires user:manage or config:edit permission.
+    Requires user:manage or config:edit permission. The role may carry only
+    permissions the caller already holds.
     """
     # Check for unique username
     existing_user = db.query(User).filter(User.username == user_data.username).first()
@@ -115,13 +145,20 @@ def create_user(
             detail="Name already exists"
         )
     
-    # Verify role exists
-    role = db.query(Role).filter(Role.id == user_data.role_id, Role.active == True).first()
+    # Verify role exists; the row lock holds its grants steady until commit
+    role = (
+        db.query(Role)
+        .filter(Role.id == user_data.role_id, Role.active == True)
+        .with_for_update()
+        .first()
+    )
     if not role:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid role_id"
         )
+    _refuse_role_beyond_caller(current_user, db, role.id, "assign this role")
+    _refuse_system_client_beyond_caller(current_user, user_data.client_id)
     
     # Verify client exists if provided
     if user_data.client_id:
@@ -148,7 +185,7 @@ def create_user(
         username=user_data.username,
         email=user_data.email,
         password_hash=password_hash,
-        role_id=user_data.role_id,
+        role_id=role.id,
         client_id=user_data.client_id,
         must_change_password=True,
         created_by=current_user.id,
@@ -171,20 +208,47 @@ def update_user(
 ):
     """
     Update a user.
-    Requires user:manage or config:edit permission.
+    Requires user:manage or config:edit permission. The caller cannot edit a
+    user whose role or client scope exceeds their own, nor assign one.
     """
-    user = db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
+    _refuse_user_beyond_caller(current_user, db, user)
     
     updates = explicit_updates(
         user_data,
         user,
         refuse_null={"active", "password", "username", "email", "name", "role_id"},
     )
+    role = None
+    if "role_id" in updates:
+        role = (
+            db.query(Role)
+            .filter(Role.id == updates["role_id"], Role.active == True)
+            .with_for_update()
+            .first()
+        )
+        if not role:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid role_id"
+            )
+        _refuse_role_beyond_caller(current_user, db, role.id, "assign this role")
+    
+    client = None
+    if "client_id" in updates:
+        _refuse_system_client_beyond_caller(current_user, updates["client_id"])
+        client = db.query(Client).filter(Client.id == updates["client_id"], Client.active == True).first()
+        if not client:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid client_id"
+            )
+    
     if "username" in updates and updates["username"] != user.username:
         existing_user = db.query(User).filter(User.username == updates["username"]).first()
         if existing_user:
@@ -228,23 +292,11 @@ def update_user(
         user.must_change_password = True
         bump_password_epoch(user)
     
-    if "role_id" in updates:
-        role = db.query(Role).filter(Role.id == updates["role_id"], Role.active == True).first()
-        if not role:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid role_id"
-            )
-        user.role_id = updates["role_id"]
+    if role is not None:
+        user.role_id = role.id
     
-    if "client_id" in updates:
-        client = db.query(Client).filter(Client.id == updates["client_id"], Client.active == True).first()
-        if not client:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid client_id"
-            )
-        user.client_id = updates["client_id"]
+    if client is not None:
+        user.client_id = client.id
     
     if "active" in updates:
         user.active = updates["active"]
@@ -264,15 +316,17 @@ def delete_user(
 ):
     """
     Soft delete a user.
-    Requires user:manage or config:edit permission.
+    Requires user:manage or config:edit permission. The caller cannot
+    deactivate a user whose role or client scope exceeds their own.
     Fails if user has active assignments (samples, tests, results, etc.).
     """
-    user = db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
+    _refuse_user_beyond_caller(current_user, db, user)
     
     # Check if user has active assignments (simplified check - can be expanded)
     # For MVP, we'll just soft delete

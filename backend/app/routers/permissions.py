@@ -5,14 +5,14 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
-from models.user import User, Permission
+from models.user import User, Permission, role_permissions
 from app.schemas.user import (
     PermissionResponse,
     PermissionCreate,
     PermissionUpdate,
 )
 from app.core.security import get_current_user
-from app.core.rbac import require_any_permission
+from app.core.rbac import require_any_permission, require_role_manage
 from app.core.patch_fields import explicit_updates
 from uuid import UUID
 
@@ -35,12 +35,12 @@ def get_permissions(
 @router.post("", response_model=PermissionResponse, status_code=status.HTTP_201_CREATED)
 def create_permission(
     permission_data: PermissionCreate,
-    current_user: User = Depends(require_any_permission(["user:manage", "config:edit"])),
+    current_user: User = Depends(require_role_manage),
     db: Session = Depends(get_db)
 ):
     """
     Create a new permission.
-    Requires user:manage or config:edit permission.
+    Requires role:manage permission.
     """
     # Check for unique name
     existing_permission = db.query(Permission).filter(Permission.name == permission_data.name).first()
@@ -68,14 +68,20 @@ def create_permission(
 def update_permission(
     permission_id: UUID,
     permission_data: PermissionUpdate,
-    current_user: User = Depends(require_any_permission(["user:manage", "config:edit"])),
+    current_user: User = Depends(require_role_manage),
     db: Session = Depends(get_db)
 ):
     """
     Update a permission.
-    Requires user:manage or config:edit permission.
+    Requires role:manage permission. Access checks match permissions by name,
+    so a permission granted to any role cannot be renamed.
     """
-    permission = db.query(Permission).filter(Permission.id == permission_id).first()
+    permission = (
+        db.query(Permission)
+        .filter(Permission.id == permission_id)
+        .with_for_update()
+        .first()
+    )
     if not permission:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -84,6 +90,16 @@ def update_permission(
     
     updates = explicit_updates(permission_data, permission, refuse_null={"active"})
     if "name" in updates and updates["name"] != permission.name:
+        granted = db.execute(
+            role_permissions.select()
+            .where(role_permissions.c.permission_id == permission.id)
+            .limit(1)
+        ).first()
+        if granted:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot rename a permission that is granted to a role"
+            )
         existing_permission = db.query(Permission).filter(Permission.name == updates["name"]).first()
         if existing_permission:
             raise HTTPException(
@@ -108,12 +124,12 @@ def update_permission(
 @router.delete("/{permission_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_permission(
     permission_id: UUID,
-    current_user: User = Depends(require_any_permission(["user:manage", "config:edit"])),
+    current_user: User = Depends(require_role_manage),
     db: Session = Depends(get_db)
 ):
     """
     Soft delete a permission.
-    Requires user:manage or config:edit permission.
+    Requires role:manage permission.
     """
     permission = db.query(Permission).filter(Permission.id == permission_id).first()
     if not permission:
