@@ -96,7 +96,7 @@ The run summary is not the Test status. S9 does not change the Test status, its 
 - `copy_raw` writes its two outputs: the raw string, unchanged and with its trailing zeros, to both columns (CALC-REQ-53). A raw `0.026` gives calculated `0.026` and reported `0.026`.
 - A person may change the reported value afterwards, as in S6. The link to the attempt stays.
 - When the pointed-at stage did not produce a value, both columns are written empty and the attempt records a `result_note`:
-  - `{code: result_qualified, qualifier, end, message}` when the stage answered `<` or `>` and the configuration declares no cutoff of that type for the chosen output. No limit is invented. When a cutoff is declared, S11 writes the qualified value. See [calculation-qualified-s11.md](calculation-qualified-s11.md).
+  - `{code: result_qualified, qualifier, end, message}` when the stage answered `<` or `>` and the configuration declares no cutoff of that type for the chosen output. No limit is invented. When a cutoff is declared, S11 keeps a computed number in calculated, writes the symbol in reported, and records the result qualifier. See [calculation-qualified-s11.md](calculation-qualified-s11.md).
   - `{code: result_not_produced, message}` otherwise, for example when the stage was gated or failed.
 - Fit parameters and other stage outputs stay in the attempt's `stages` record. They are not written to the row.
 

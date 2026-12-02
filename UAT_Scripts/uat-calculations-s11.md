@@ -1,6 +1,6 @@
 # UAT: calculations S11, configured thresholds and qualified values
 
-**Scope:** CALC-REQ-20, 57, 10, 11, 13, 15, and 16. A cutoff declares its type. A value past a low cutoff is stored `<` with its limit and is not a stop. A value past a high cutoff is stored `>` with its limit. Calculated and reported are written together. Every bound is a decimal string in the configuration.
+**Scope:** CALC-REQ-20, 57, 10, 11, 13, 15, and 16. A cutoff declares its type. Past either end, calculated keeps the calculated value, reported is `<` or `>` only, and the result qualifier says below or above plus the cutoff's kind and label. Every bound is a decimal string in the configuration.
 
 **Branch:** `calculations`. Do not merge to `main` from this slice alone.
 
@@ -28,13 +28,13 @@ python -m pytest -q --tb=short tests/test_calculation_qualified_s11.py tests/tes
 
 ## Cutoffs (CALC-REQ-20, 57)
 
-1. `test_a_low_cutoff_stores_the_qualified_value_and_is_not_a_stop`: a reading `0.01` past a low cutoff `0.05` writes calculated `<0.05` and reported `<0.05`. The note kind is `below_detection`, the label is `BDL`, and `non_detect` is true. The attempt is completed. The stop code is empty. The code is not `reference_stopped`.
+1. `test_a_low_cutoff_stores_the_qualified_value_and_is_not_a_stop`: a reading `0.01` past a low cutoff `0.05` keeps calculated `0.01` and writes reported `<`. The result qualifier is `below below_detection (BDL)`. `non_detect` is true. The attempt is completed. The stop code is empty. The code is not `reference_stopped`.
 2. `test_a_value_equal_to_a_low_cutoff_is_not_past_it`: a reading `0.05` against `0.05` stays `0.05` in both fields.
-3. `test_a_high_cutoff_keeps_the_number_and_reports_the_qualified_value`: a reading `150` past a high cutoff `100` keeps calculated `150` and writes reported `>100`. `non_detect` is false. The kind is `above_range`.
-4. `test_two_kinds_that_both_show_less_than_stay_distinct`: kind `below_detection` (label `BDL`) and kind `below_range` (label `Below range`) both store `<0.05`. The note kinds differ.
+3. `test_a_high_cutoff_keeps_the_number_and_reports_the_qualified_value`: a reading `150` past a high cutoff `100` keeps calculated `150` and writes reported `>`. The result qualifier is `above above_range (Above range)`. `non_detect` is false.
+4. `test_two_kinds_that_both_show_less_than_stay_distinct`: kind `below_detection` (label `BDL`) and kind `below_range` (label `Below range`) both keep calculated `0.01` and reported `<`. The result qualifiers differ.
 5. `test_a_missing_input_is_not_given_a_cutoff`: an empty reading writes nothing. The note is `result_not_produced`. No cutoff kind is stored. What a missing input produces stays open (OQ-CALC-49).
-6. `test_an_inverse_below_the_declared_low_cutoff_is_stored_and_not_a_stop`: a response past the low calibrator mean, with a low cutoff `0.02` of kind `below_range`, writes `<0.02` in both fields. The following stage is skipped. No R call is made.
-7. `test_an_inverse_past_the_high_end_stores_the_qualified_value_in_both_fields`: no number was computed, so calculated and reported are both `>2.4`. `non_detect` is false.
+6. `test_an_inverse_below_the_declared_low_cutoff_is_stored_and_not_a_stop`: a response past the low calibrator mean computes no number. Calculated stays empty. Reported is `<`. The result qualifier is `below below_range (Below range)`. The following stage is skipped. No R call is made. No number is invented.
+7. `test_an_inverse_past_the_high_end_leaves_calculated_empty`: no number was computed, so calculated stays empty and reported is `>`. The result qualifier is `above above_range (Above range)`. `non_detect` is false.
 8. `test_a_cutoff_with_no_type_cannot_be_activated_or_run`: the code is `cutoff_type_missing` from the builder and from the runner. Activate uses the builder, so the configuration cannot be activated.
 9. `test_a_low_cutoff_above_the_high_cutoff_is_refused`: the code is `cutoff_order`.
 10. `test_the_activation_review_shows_a_cutoff_change_and_says_which_end_is_a_non_detect`: the diff lists the cutoff. The low text says it is a non-detect. The high text says it is not.
@@ -55,4 +55,4 @@ python -m pytest -q --tb=short tests/test_calculation_qualified_s11.py tests/tes
 - OQ-CALC-49: what a missing input produces. The empty reading above is the existing miss, not a cutoff.
 - OQ-CALC-4: who may knock out a calibrator, and on what basis. This UAT knocks nothing out.
 - OQ-CALC-33: whether a bound used when the dose is unknown is recorded on the attempt. This UAT does not add that record and does not forbid the direct value already listed in `values_used`.
-- How a qualified value enters arithmetic stays open. The formula binds the value `limit_compare` receives.
+- How a later step uses a value past a limit waits on #259. The formula binds the value `limit_compare` receives. Calculations still read raw values.

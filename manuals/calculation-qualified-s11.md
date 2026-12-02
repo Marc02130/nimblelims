@@ -32,15 +32,19 @@ The activation review lists a cutoff change, and its plain language names the ki
 
 ### What is stored
 
-The cutoff applies to the output the configuration's result pointer names. A value equal to the limit is not past it.
+The cutoff applies to the output the configuration's result pointer names. A value equal to the limit is not past it. Low and high use the same three fields (Marc, 2026-12-02). The storage does not switch by cutoff type.
 
-- Past a **low** cutoff: calculated and reported are both `<` followed by the limit, for example `<0.05`. The attempt note holds the kind, the label, and `non_detect: true`. The row is written. It is not a stop and it is not `reference_stopped`.
-- Past a **high** cutoff, when a number was computed: calculated keeps that number and reported is `>` followed by the limit, for example calculated `150` and reported `>100`. Both are written together. `non_detect` is false.
-- An inverse that is past an end computes no number. When the configuration declares a cutoff of that type on that output, calculated and reported are both the qualified value (`<` or `>` and the limit). When it declares none, no limit is invented: both stay empty and the note says so.
+- **Calculated** holds the calculated value. It is not the limit, and it is not `<` or `>` followed by the limit. A reading `0.01` past a low cutoff `0.05` stays calculated `0.01`. A reading `150` past a high cutoff `100` stays calculated `150`.
+- **Reported** holds the symbol only: `<` past a low cutoff, `>` past a high cutoff.
+- **Result qualifier** says `below` or `above`, then the cutoff's kind and label, for example `below below_detection (BDL)` or `above above_range (Above range)`. Those words come from the cutoff. They are not fixed as "detection limit" or "reporting limit". The attempt note also keeps the kind, the label, the limit that was compared, and `non_detect`. Only a low cutoff has `non_detect: true`.
 
-A later step chooses which of calculated or reported it reads. `limit_compare` compares the one value the stage binds. It does not choose between those two fields.
+The row is written. It is not a stop and it is not `reference_stopped`.
 
-Two kinds that both show `<` stay distinct: the note holds each kind name and label. The symbol is not the kind.
+An inverse that is past an end computes no number. There is no calculated value to store, and none is invented. When a cutoff of that type is declared, calculated stays empty, reported is the symbol only, and the result qualifier names that cutoff. When none is declared, both stay empty and the note says no limit is stored.
+
+How a later step uses a value that is past a limit waits on the limits table (#259). This slice does not decide it. A calculation still reads raw values. It does not switch its inputs over to stored calculated values.
+
+Two kinds that both show `<` stay distinct: each result qualifier carries that cutoff's kind and label. The symbol is not the kind.
 
 ### A missing input
 
@@ -62,4 +66,4 @@ None of these numbers is in the runner. Changing the decimal string changes the 
 
 Knockout and recompute (S12). Publish (S13). End-to-end fixtures (S14). The calculations screen (S15). The audit trail (#25). The constants table (#258). Acceptance limits (#259).
 
-Still open, and unchanged here: OQ-CALC-49 (what a missing input produces), OQ-CALC-4 (who may knock out a calibrator, and on what basis), OQ-CALC-33 (whether an unknown-dose bound is recorded on the attempt). How a qualified value enters arithmetic is also open. `limit_compare` does not decide it.
+Still open, and unchanged here: OQ-CALC-49 (what a missing input produces), OQ-CALC-4 (who may knock out a calibrator, and on what basis), OQ-CALC-33 (whether an unknown-dose bound is recorded on the attempt). How a later step uses a value past a limit waits on #259. `limit_compare` does not choose between calculated and reported.
