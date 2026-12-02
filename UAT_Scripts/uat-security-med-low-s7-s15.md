@@ -183,6 +183,25 @@ Use throwaway `throttle-tech` created for this case.
 |--------|-------------|--------|------|-------|
 | Pass | Pass | Tobias | 2026-08-21 | After lock window, correct login 200; throttle row gone; next wrong 401 |
 
+### TC-S15-003 — Lockout is per source, not per username (Required)
+
+**Maps to:** S15 (username-only lockout fix, migration `0122`)
+
+Use `throttle-tech`. Source A and source B are two machines (or two `X-Real-IP` values sent from a host inside `LOGIN_TRUSTED_PROXIES`, as the frontend nginx does).
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | From source A, wrong password until locked | **401** × 4 then **429** `login_locked` with `Retry-After` |
+| 2 | From source A, correct password | **429** |
+| 3 | From source B, correct password | **200** |
+| 4 | From source A again, correct password | Still **429** (B's sign-in did not clear A) |
+| 5 | From a public peer, send `X-Real-IP` = source B and fail until locked; then source B correct password | Attacker **429**; source B **200** (headers from untrusted peers are ignored) |
+| 6 | Backend log | Warning `Login locked for username 'throttle-tech' from source …` |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ---
 
 ## P3 — S11 / S12 (+ High S5 smoke)
