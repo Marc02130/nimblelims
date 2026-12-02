@@ -13,7 +13,8 @@ filters to the derived run, and the caller's session keeps the shipped
 policies.
 
 A binding's ``match`` selects the sample by name, by QC type code, by
-parent, or by a combination (Marc, 2026-12-01). ``parent`` ``child`` is a
+parent, or by a combination (Marc, 2026-12-01). The QC type code is any
+``list_entries.code``. ``spike`` and ``duplicate`` are examples. ``parent`` ``child`` is a
 sample whose ``parent_sample_id`` is the sample being calculated.
 ``same_parent`` is a different sample that shares that parent. ``samples.name``
 stays unique. With no match, the read is the Test's own sample.

@@ -531,6 +531,60 @@ def test_a_child_with_qc_type_spike_is_read_and_not_the_sample_or_an_unrelated_s
     assert "0.010" not in r.text and "0.099" not in r.text and "0.070" not in r.text
 
 
+def test_a_child_duplicate_is_read_and_a_spike_child_is_not(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"parent": "child", "qc_type": "duplicate"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    duplicate = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Dup {uuid4().hex[:6]}", "duplicate", parent_id=UUID(sample_id)
+    )
+    spike = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Spike {uuid4().hex[:6]}", "spike", parent_id=UUID(sample_id)
+    )
+    _insert_row_data(db_session, test_admin_user, run_id, duplicate.id, '{"od": "0.080"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, spike.id, '{"od": "0.070"}', well="B1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.080"
+    assert "0.070" not in r.text
+
+
+def test_a_sibling_duplicate_is_read_when_the_match_names_duplicate(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    parent = _qc_sample(db_session, test_admin_user, sample_id, f"Parent {uuid4().hex[:6]}", "negative")
+    subject = db_session.get(Sample, UUID(sample_id))
+    subject.parent_sample_id = parent.id
+    db_session.commit()
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"parent": "same_parent", "qc_type": "duplicate"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    duplicate = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Dup {uuid4().hex[:6]}", "duplicate", parent_id=parent.id
+    )
+    spike = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Spike {uuid4().hex[:6]}", "spike", parent_id=parent.id
+    )
+    _insert_row_data(db_session, test_admin_user, run_id, duplicate.id, '{"od": "0.060"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, spike.id, '{"od": "0.050"}', well="B1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.060"
+    assert "0.050" not in r.text
+
+
 def test_two_children_with_the_same_qc_type_are_reference_ambiguous(
     client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
 ):

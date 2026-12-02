@@ -462,6 +462,9 @@ def test_a_run_field_binding_names_the_entry_type_and_the_field() -> None:
     stage["bindings"]["value"] = field("OD 450", match={"parent": "child", "qc_type": "spike"})
     parsed = parse_config(config(stage), context()).to_json()
     assert parsed["stages"][0]["bindings"]["value"]["match"] == {"parent": "child", "qc_type": "spike"}
+    stage["bindings"]["value"] = field("OD 450", match={"parent": "child", "qc_type": "duplicate"})
+    parsed = parse_config(config(stage), context()).to_json()
+    assert parsed["stages"][0]["bindings"]["value"]["match"] == {"parent": "child", "qc_type": "duplicate"}
     stage["bindings"]["value"] = field("OD 450", match={"parent": "same_parent"})
     parsed = parse_config(config(stage), context()).to_json()
     assert parsed["stages"][0]["bindings"]["value"]["match"] == {"parent": "same_parent"}

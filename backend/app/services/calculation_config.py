@@ -342,8 +342,9 @@ def _parse_match(raw: Any, where: str, stage: str) -> dict[str, Any]:
 
     ``sample_name`` true matches ``samples.name`` of the row being calculated.
     ``qc_type`` is ``list_entries.code`` on ``samples.qc_type``, not the display
-    name. ``parent`` ``child`` is a sample whose ``parent_sample_id`` is the
-    sample being calculated. ``parent`` ``same_parent`` is a different sample
+    name. Any code is accepted. ``spike`` and ``duplicate`` are examples, and
+    the code is not limited to ``spike``. ``parent`` ``child`` is a sample
+    whose ``parent_sample_id`` is the sample being calculated. ``parent`` ``same_parent`` is a different sample
     that shares that parent. ``samples.name`` stays unique. At least one
     criterion is required. More than one match stays ambiguous.
     """
