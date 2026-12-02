@@ -382,6 +382,59 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 ---
 
+## Test Case 4: No Self-Escalation Through Roles, Users, or Permissions
+
+### Test Case ID
+TC-RBAC-NO-ESCALATION-006
+
+### Description
+A Configuration Editor (`config:edit` without `role:manage`, `user:manage`, or `schema:edit`) cannot gain a permission they lack, through any of the role, user, or permission write routes. An Administrator can still manage roles.
+
+### Preconditions
+- `config-editor` (role `Configuration Editor`, migration 0088) can log in. Use `python backend/seed_dev_passwords.py --apply --secrets-out PATH`, and read the password from that file. Do not paste it into this script.
+- `admin` can log in.
+- Note the ids of the `Configuration Editor` and `Administrator` roles (`GET /roles`), and the `admin` user id (`GET /users`).
+
+### Test Steps
+1. Log in as `config-editor`. `GET /permissions` and collect every id.
+2. `PUT /roles/{Configuration Editor id}/permissions` with every id from step 1.
+3. `PUT /roles/{Lab Technician id}/permissions` with `{"permission_ids": []}`.
+4. `PATCH /users/{config-editor id}` with `{"role_id": "<Administrator id>"}`.
+5. `POST /users` with `role_id` set to the Administrator id and a placeholder password.
+6. `PATCH /users/{admin id}` with `{"password": "<placeholder>"}`.
+7. `PATCH /roles/{Administrator id}` with `{"name": "Renamed"}`.
+8. `PATCH /permissions/{sample:read id}` with `{"name": "schema:edit2"}`.
+9. `GET /v1/schema/privileges`.
+10. Open **Roles & Permissions** (`/admin/roles`) in the UI.
+11. Log in as `admin`. Create a role, then `PUT /roles/{new role id}/permissions` with `sample:read`.
+12. As `admin`, `PUT /roles/{Administrator id}/permissions` with any subset.
+
+### Expected Results
+| Step | Expected |
+|------|----------|
+| 2–8 | 403. `GET /roles/{id}/permissions` shows the previous grants unchanged, and the admin user's password still works. |
+| 9 | 403 (`schema:edit` required). `/auth/me` permissions for `config-editor` are unchanged. |
+| 10 | Roles are listed. No Create, Edit, or Delete controls. |
+| 11 | 201, then 200 with `sample:read`. |
+| 12 | 403 (`You cannot change your own role`). |
+
+### Pass/Fail Criteria
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Configuration Editor cannot replace any role's grants | ✓ | ✗ |
+| Configuration Editor cannot assign, create, or edit a user above them | ✓ | ✗ |
+| Configuration Editor cannot rename roles or permissions | ✓ | ✗ |
+| Administrator can manage other roles with permissions they hold | ✓ | ✗ |
+| Nobody can change their own role's grants | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-12 (User Authentication)
@@ -400,7 +453,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 - **Acceptance Criteria**:
   - 13 permissions seeded via migrations (see Core Permissions below)
   - Roles: Admin (all), Lab Manager (review/manage/create), Lab Technician (create/enter/manage batches), Client (sample:read only)
-  - API: CRUD `/roles`, `/permissions` (admin-only)
+  - API: CRUD `/roles`, `/permissions` (writes require `role:manage`; grants limited to permissions the caller holds, never the caller's own role)
   - Note: `test:configure` is referenced in code but not yet in database; endpoints use `config:edit` as fallback
 
 ### User Story US-14 (Project and Client Data Isolation)
@@ -530,6 +583,7 @@ batch:manage, batch:read
 | TC-RLS-CLIENT-ISOLATION-003 | | | | |
 | TC-RLS-SYSTEM-CLIENT-004 | | | | |
 | TC-FRONTEND-CLIENT-ISOLATION-005 | | | | |
+| TC-RBAC-NO-ESCALATION-006 | | | | |
 
 ---
 

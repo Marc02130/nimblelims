@@ -1496,40 +1496,54 @@ Create a new user.
 
 **Requires:** `user:manage` or `config:edit` permission
 
+Returns 403 when the role carries any permission the caller does not hold, or when a caller outside the System client places the user in the System client.
+
 ### PATCH /users/{id}
 Update a user.
 
 **Requires:** `user:manage` or `config:edit` permission
+
+Returns 403 when the target user's current role carries a permission the caller does not hold, when the new `role_id` does, or when a caller outside the System client edits a System client user or moves a user into it. Nothing is written on a 403.
 
 ### DELETE /users/{id}
 Soft-delete a user.
 
 **Requires:** `user:manage` or `config:edit` permission
 
+Returns 403 under the same target-user rule as `PATCH /users/{id}`.
+
 ## Roles
 
 ### GET /roles
 List all active roles.
 
+**Requires:** `user:manage` or `config:edit` permission
+
 ### POST /roles
 Create a new role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `role:manage` permission
 
 ### PATCH /roles/{id}
 Update a role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `role:manage` permission
+
+Returns 403 for the caller's own role, and for renaming the `Administrator` role or renaming another role to `Administrator`.
 
 ### DELETE /roles/{id}
 Soft-delete a role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `role:manage` permission
+
+Returns 403 for the caller's own role.
 
 ### PUT /roles/{id}/permissions
-Update permissions for a role.
+Replace the permissions of a role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `role:manage` permission
+
+Returns 403 for the caller's own role, and when any permission in the body is one the caller does not hold. A refused request leaves the role's previous grants in place. The configuring agent's role-permission step applies the same own-role and held-permission checks.
 
 **Request:**
 ```json
@@ -1544,6 +1558,13 @@ Update permissions for a role.
 List all permissions.
 
 **Requires:** `user:manage` or `config:edit` permission
+
+### POST /permissions, PATCH /permissions/{id}, DELETE /permissions/{id}
+Create, update, or soft-delete a permission.
+
+**Requires:** `role:manage` permission
+
+Access checks match permissions by name, so `PATCH` refuses (403) a rename of a permission that is granted to any role.
 
 ### POST /results/batch
 Enter results for multiple tests/samples in a batch atomically (US-28: Batch Results Entry).

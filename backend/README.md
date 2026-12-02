@@ -370,7 +370,7 @@ The system uses granular permissions (includes among others):
 
 - `experiment:manage` - Experiments CRUD, experiment templates CRUD, SOP parse upload/apply
 - `user:manage` - Manage users
-- `role:manage` - Manage roles
+- `role:manage` - Manage roles and the permission catalog. A caller can grant only permissions they hold and cannot change their own role. User create/update (`user:manage` or `config:edit`) likewise refuses a role carrying permissions the caller lacks
 - `config:edit` - Edit system configuration (lists, container types, custom attributes)
 - `project:manage` - Manage projects
 - `sample:create` - Create samples
