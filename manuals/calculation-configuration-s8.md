@@ -70,7 +70,7 @@ The diff compares this version with configuration version N-1 as it stands in th
 ## Activating (CALC-REQ-34, 35)
 
 1. `POST .../calculation-config/activation-token` with `{review_hash}` (Admin only). The hash must be the one the review returned now. If the configuration changed since, the answer is `review_changed`. The response is `{confirm_token, review_hash, expires_in_seconds: 300}`. The token is shown once.
-2. `POST .../calculation-config/activate` with `{confirm_token}` and nothing else. Any other field, including a password or a reason, is refused (`unknown_field`). Self-activation is allowed.
+2. `POST .../calculation-config/activate` with `{confirm_token}` and nothing else. Any other field, including a password or a reason, is refused (`unknown_field`). Self-activation is allowed. Activate does not look at `analyses.released_on`. An active configuration can exist before an Admin releases the analysis.
 
 A token is:
 

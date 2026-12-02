@@ -1,6 +1,6 @@
 # UAT: calculations S9, the stage runner and the first calculation write
 
-**Scope:** CALC-REQ-25, 26, 30, 21, 48 (run time), 49 (the calculation write), 53, 4a (timeouts recorded on the attempt), 37, and 58. Migrations `0127_calculation_attempts` and `0128_calculation_run_no_r_lock`. The stage runner runs an active configuration on a result-entry row. Each run records an append-only calculation attempt with its provenance. On success it writes calculated and reported. On a stop it clears both and runs no later stage. Test cases and dry runs run through the same runner, so the S8 activation review shows real outcomes. Nothing here writes to `results`.
+**Scope:** CALC-REQ-25, 26, 30, 21, 48 (run time), 49 (the calculation write), 53, 4a (timeouts recorded on the attempt), 37, and 58. Migrations `0127_calculation_attempts`, `0128_calculation_run_no_r_lock`, and `0129_analysis_release`. The stage runner runs an active configuration on a result-entry row. Each run records an append-only calculation attempt with its provenance. On success it writes calculated and reported. On a stop it clears both and runs no later stage. Test cases and dry runs run through the same runner, so the S8 activation review shows real outcomes. Nothing here writes to `results`.
 
 **Branch:** `calculations`. Do not merge to `main` from this slice alone.
 
@@ -19,7 +19,7 @@
 ## Backend suite
 
 4. `cd backend && python -m pytest -q tests/test_calculation_runner_s9.py tests/test_calculation_attempts_s9_api.py tests/test_calculation_attempts_s9_db.py` passes.
-5. `cd backend && python -m pytest -q tests/test_calculation_activation_s8.py tests/test_calculation_activation_s8_api.py tests/test_calculation_activation_s8_db.py tests/test_calculation_config_s7_db.py tests/test_append_only_revokes.py tests/test_instant_timestamptz.py` still passes. The head assertions find `0128_calculation_run_no_r_lock`.
+5. `cd backend && python -m pytest -q tests/test_calculation_activation_s8.py tests/test_calculation_activation_s8_api.py tests/test_calculation_activation_s8_db.py tests/test_calculation_config_s7_db.py tests/test_calculation_analysis_release_api.py tests/test_calculation_analysis_release_db.py tests/test_append_only_revokes.py tests/test_instant_timestamptz.py` still passes. The head assertions find `0129_analysis_release`.
 
 ## The first calculation write (CALC-REQ-49, 53)
 
@@ -45,7 +45,8 @@
 
 ## Refusals before the call is accepted (CALC-REQ-25, HTTP 400, nothing recorded)
 
-16. `test_a_draft_configuration_is_not_run` (`configuration_not_active`), `test_an_analyte_with_no_configuration_is_refused` (`configuration_missing`).
+16. `test_a_draft_configuration_is_not_run` (`configuration_not_active`), `test_an_analyte_with_no_configuration_is_refused` (`configuration_not_active`).
+16a. `test_calculate_writes_nothing_until_an_admin_releases_the_analysis`: an active configuration on an analysis with `released_on` null is HTTP 400 `analysis_not_released`. The message says nothing was written. No attempt is recorded and calculated stays empty. A Lab Manager gets HTTP 403 `admin_required`. A configuring-agent run gets HTTP 403 `agent_context_refused`. A body is `unknown_field`. `POST /v1/analyses/{id}/release` with an empty body sets both columns and does not change `version`. The same calculate then writes `0.026`. Activate already succeeded before that release.
 17. `test_a_lock_or_sandbox_refusal_writes_no_attempt`: for a configuration that calls R, each `/health` refusal (`lock_hash`, `lock_mismatch`, `missing_digest`, `ill_formed_digest`, `sandbox`) is HTTP 400 and writes no attempt. A configuration with no R stage is not refused this way.
 18. `test_an_r_refusal_mid_run_that_is_not_a_timeout_writes_nothing`, `test_a_refusal_that_is_not_a_timeout_is_raised_and_nothing_is_recorded`.
 19. `test_a_row_is_calculated_once_in_s9` (`already_calculated`), `test_a_knocked_out_row_is_not_calculated` (`row_knocked_out`), `test_a_published_run_is_not_calculated` (`run_published`).
@@ -110,7 +111,7 @@
 
 ## API against a running stack (manual)
 
-52. Sign in as the Admin. Save and activate a `copy_raw` configuration on an analyte (S7 and S8). Start a LIMS run for a sample with that analysis and type a raw value `0.026` on the analyte's row.
+52. Sign in as the Admin. Save and activate a `copy_raw` configuration on an analyte (S7 and S8). `POST /v1/analyses/{analysis_id}/release` with an empty body. Start a LIMS run for a sample with that analysis and type a raw value `0.026` on the analyte's row. Before the release, calculate is HTTP 400 `analysis_not_released` and writes nothing.
 53. `POST /v1/lims-runs/{run_id}/calculate`. The answer is HTTP 200. The row's calculated and reported values are `0.026`. The attempt status is `completed` and the run summary is `pass`. `lock_hash` is empty, because this configuration calls no R route. A configuration that calls R reports the `lock_hash` from `/health`, and a run of many such rows reads `/health` once.
 54. Call it again. The answer is HTTP 400 `already_calculated` and `GET .../calculation-attempts` still lists one attempt.
 55. Sign in as the Lab Technician. On a second row, calculate. It succeeds. Sign in as a user with only `config:edit`. The call is HTTP 403.
@@ -120,4 +121,4 @@
 
 - OQ-CALC-25, 46, 39, and 40 are applied provisionally, as listed in the manual.
 - A formula error stops with code `formula_error` and a readable message. `unit_type_mismatch` is the accepted spelling. A qualified `<` or `>` writes nothing until S11.
-- There is no user interface for calculating a row in S9, and no release-state check of the calculator.
+- There is no user interface for calculating a row in S9. Calculate refuses an analysis that has not been released. Activate does not.

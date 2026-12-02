@@ -31,14 +31,14 @@ python -m pytest -q --tb=short tests/test_calculation_same_run_s10_api.py tests/
 1. `test_an_entry_field_on_the_same_run_is_read_and_not_written`: an experiment sample data cell on the Test's run is copied to calculated and reported. `inputs_read` names that cell, the field, the value, and the run. The cell's text and `modified_at` are unchanged. No R `/health` call is made.
 2. `test_a_second_matching_entry_is_reference_ambiguous`: two cells of the same field for the same sample stop `reference_ambiguous`. The message names the field and "2 values". Calculated is empty. `inputs_read` is empty. The code is not `run_failed`.
 3. `test_an_entry_on_another_run_or_only_an_experiment_is_reference_missing`: a cell on another run, a cell on an entry that has only an experiment id, and `experiment_details.content` are not read. The stop is `reference_missing`. The response contains none of those values and not the other cell's id.
-4. `test_a_match_field_names_the_sample`: `match_field` matches when that sibling field's text is the Test sample's name. Calculated is the sibling value field.
+4. Matching is the binding's `match`, not a sibling field (Marc, 2026-12-01). `test_a_qc_type_match_reads_the_spike_and_not_the_sample_being_calculated`: QC type code `spike` reads the spike's `0.080` and not the sample's `0.010`. `test_a_sample_name_match_reads_that_sample_and_not_a_spike`: `sample_name: true` reads the sample being calculated. `test_sample_name_and_qc_type_together_exclude_a_different_spike`: both together do not read a spike whose name differs, and the stop is `reference_missing`. `test_two_samples_with_the_same_qc_type_are_reference_ambiguous`: two spikes stop `reference_ambiguous` and the message says "2 values". `samples.name` is unique, so this pass does not store two samples with the same name.
 5. `test_experiment_data_on_the_samples_row_is_read`: an experiment data cell for the Test's sample on this run is read.
 
 ## `lims_run_data.row_data` (CALC-REQ-50)
 
 6. `test_row_data_keeps_a_decimal_string_and_does_not_read_a_nested_key`: the string `"0.050"` is calculated as `0.050`. The nested value is not in the response. `row_data` and `modified_at` are unchanged.
 7. `test_a_json_number_is_the_stored_decimal_text`: a JSON number `1.25` is calculated as the text Postgres stored (`1.25`), not a binary float.
-8. `test_a_json_number_keeps_a_trailing_zero`: the JSON number `0.050` is stored as `0.050` and calculated as `0.050`.
+8. `test_a_json_number_keeps_a_trailing_zero`: the JSON number `0.050` is stored as `0.050` and calculated as `0.050`. Scientific notation is stored as the number (`1e-2` as `0.01`). Display format is [#292](https://github.com/Marc02130/nimblelims/issues/292), not this slice.
 9. `test_a_row_data_value_that_is_not_a_decimal_is_reference_missing_and_not_zero`: `N/A`, `""`, null, `true`, `{}`, and `[]` each stop `reference_missing`. Calculated and reported stay empty. None becomes `0`.
 10. `test_a_dotted_path_into_row_data_is_not_read`: field `od.raw` stops `reference_missing`. The message says it is a dotted path. The nested `0.050` is not in the response.
 11. `test_two_rows_for_one_well_are_reference_ambiguous`: two rows with well `A1` stop `reference_ambiguous`.

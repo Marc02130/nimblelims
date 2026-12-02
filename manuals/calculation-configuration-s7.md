@@ -11,7 +11,10 @@ Only the eleven catalog functions are called validated catalog functions. A form
 ## Analyses are versioned (CALC-REQ-40, OQ-CALC-31)
 
 - `analyses.version` is an integer, 1 at creation. Any committed change to the analysis, to one of its `analysis_analytes` rows, or to a calculation configuration raises it by one, once per transaction.
-- A save that changes nothing does not raise the version (migration 0125, slice S8). The trigger compares the new snapshot with the latest snapshot and ignores `version` and the audit columns. See [calculation-configuration-s8.md](calculation-configuration-s8.md).
+- A save that changes nothing does not raise the version (migration 0125, slice S8). The trigger compares the new snapshot with the latest snapshot and ignores `version`, the audit columns, and the release columns. See [calculation-configuration-s8.md](calculation-configuration-s8.md).
+- `analyses.released_on` and `analyses.released_by` are both null or both set (migration `0129_analysis_release`, Marc, 2026-12-01). A committed change that increments `analyses.version` clears both in that same update. Releasing does not increment the version.
+- `POST /v1/analyses/{id}/release` with an empty body is the release. It is Admin only. It stores the database clock and that Admin. A client cannot send either value. A Lab Manager gets HTTP 403 `admin_required`. A configuring-agent run gets HTTP 403 `agent_context_refused`. The application role cannot set the columns except through that action.
+- Activate does not look at the release. Calculate does, once a configuration is active. See [calculation-configuration-s9.md](calculation-configuration-s9.md).
 - A database trigger makes the change, not the application. The application role cannot write `version` (`analysis_version_locked`). Three edits in one transaction are one version.
 - `analysis_versions` keeps one snapshot per version: the analysis row and its analyte rows as they were when the transaction committed. It is how a past version, with its configuration, stays readable. The application role can read it and cannot write it.
 - Existing analyses were backfilled at version 1 with a snapshot.
@@ -56,6 +59,7 @@ New routes are under `/v1`. Config writes need one of `config:edit`, `test:confi
 | `PATCH /v1/analyses/{id}/analytes/{analyte_id}/calculation-order` | Body `{calculation_order}`. |
 | `POST /v1/analyses/{id}/new-version` | See above. |
 | `GET /v1/analyses/{id}/versions` and `/versions/{version}` | Snapshots. |
+| `POST /v1/analyses/{id}/release` | Admin. Empty body. Sets `released_on` and `released_by`. Does not change `version`. |
 
 There is no route that serves constants and none that runs R. R is reached only through the typed route registry from earlier slices.
 
@@ -93,7 +97,7 @@ Each input is bound with one of four kinds:
 
 | Kind | Fields | Use |
 |------|--------|-----|
-| `run_field` | `entry_type`, `field_name`, optional `match_field`, optional `unit_id` | A value from the run. `entry_type` is `experiment_data`, `experiment_sample_data`, or, from S10, `lims_run_data`. |
+| `run_field` | `entry_type`, `field_name`, optional `match`, optional `unit_id` | A value from the run. `entry_type` is `experiment_data`, `experiment_sample_data`, or, from S10, `lims_run_data`. `match` is `{sample_name: true}` and/or `{qc_type: "<list_entries.code>"}`. See [calculation-same-run-s10.md](calculation-same-run-s10.md). |
 | `stage_output` | `stage`, `output`, optional `unit_id` | An output of an earlier stage. |
 | `reference` | `analyte_id`, `value` | The same-run value of another analyte on this analysis. That analyte must have a strictly earlier `calculation_order`. Never the analyte itself. |
 | `direct` | `value` | A decimal string written into the configuration (`"5.00"`). A JSON number is refused. The one token is `limit_compare.comparison`. |

@@ -24,15 +24,22 @@ If the path run is not the run on the Test, the same stop applies when the row i
 
 A read does not write the source. An entry cell's text and `modified_at` stay as they were. `lims_run_data.row_data` and its `modified_at` stay as they were.
 
-The row's own raw value is unchanged from S9: entry type `experiment_sample_data`, field `raw_result`, no match field. That read uses the row's `raw_result` column. `raw_units_differ` applies only to that binding.
+The row's own raw value is unchanged from S9: entry type `experiment_sample_data`, field `raw_result`, and no `match`. That read uses the row's `raw_result` column. `raw_units_differ` applies only to that binding.
 
 Any other `run_field` is read from the derived run.
 
 | Entry type | What matches |
 |------------|----------------|
-| `experiment_sample_data` | A cell of that field on an entry of that type, on this run, for the Test's sample. With `match_field`, a sibling cell on the same entry and the same sample, whose field name is `match_field` and whose text equals the Test sample's name. |
-| `experiment_data` | Cells of that field on this run. Cells for the Test's sample are preferred. If there are none, one cell with no sample id is used. With `match_field`, the sibling cell is on the same entry and the same `row_key`, and its text equals the Test sample's name. |
-| `lims_run_data` | One top-level key of `row_data`. The row's sample must be in the same project as the Test sample (`sample_id` to `samples.project_id`). With no `match_field`, `sample_id` must be the Test sample. With `match_field`, another top-level value's text equals the Test sample's name, and the project check still applies. |
+| `experiment_sample_data` | A cell of that field on an entry of that type, on this run. With no `match`, the cell's sample is the Test's sample. With `match`, the cell's sample is the one the match names, in the same project. |
+| `experiment_data` | Cells of that field on this run. With no `match`, cells for the Test's sample are preferred. If there are none, one cell with no sample id is used. With `match`, the cell's sample is the one the match names, in the same project. |
+| `lims_run_data` | One top-level key of `row_data`. The row's sample must be in the same project as the Test sample (`sample_id` to `samples.project_id`). With no `match`, `sample_id` must be the Test sample. With `match`, the row's sample is the one the match names, and the project check still applies. |
+
+`match` is optional on the binding (Marc, 2026-12-01). It is an object. At least one of these is required:
+
+- `sample_name: true` means `samples.name` equals the name of the sample being calculated. It is not a name typed into the binding.
+- `qc_type` is `list_entries.code` on `samples.qc_type`. It is the code, not the display name. A spike is selected with `"qc_type": "spike"` even when its sample name differs from the sample being calculated.
+
+Both together means both. A sibling field is not the match. `match_field` is `unknown_field`.
 
 Exactly one match is required.
 
@@ -53,16 +60,15 @@ A later analyte in calculation order still reads an earlier analyte's calculated
 The field is one top-level key.
 
 - A JSON string is kept as stored. `"0.050"` stays `0.050`. `""` and `N/A` are `reference_missing`.
-- A JSON number is the decimal text Postgres stored for that token (`jsonb` `#>> '{}'`). It is not a binary float. A plain decimal keeps its trailing zeros: the number `0.050` is calculated as `0.050`. A token written in scientific notation is stored as jsonb's decimal text (`1e-2` is stored as `0.01`).
+- A JSON number is the decimal text Postgres stored for that token (`jsonb` `#>> '{}'`). It is not a binary float. A plain decimal keeps its trailing zeros: the number `0.050` is calculated as `0.050`. Scientific notation does not keep its original characters. The number is stored: `1e-2` is stored as `0.01`, and that is correct (Marc, 2026-12-01). Showing `1e-2` is a display format. See [#292](https://github.com/Marc02130/nimblelims/issues/292).
 - `null`, a boolean, an object, and an array are `reference_missing`. None of them becomes `0`.
 
 ## Open, and not decided here
 
 - OQ-CALC-40 stays open. This slice does not choose a replicate row or an average row. More than one match stays `reference_ambiguous`.
 - OQ-CALC-41 stays open. No new row-level policy is added. The query filters to the derived run. The shipped policies stay as they are.
-- A `match_field` is compared to the Test sample's name. The Spec also allows a control identifier. This slice uses the sample name for both.
+- `samples.name` is unique (migration 0001). Two samples cannot share a name today, so a spike with the same name and a different QC type cannot be stored until that constraint changes. The match still accepts name, QC type, or both. A QC-type match finds a spike that has its own name.
 - What a later row reads from a row left cleared by a failed recompute set (S12) is not stated. This slice adds no row lock, no computing status, and no read block.
-- Calculate does not yet refuse an analysis whose `released_on` is null. Those columns are the S7 release work Marc decided on 2026-12-01. They are not in this slice. Activate still does not check a release.
 
 ## Out of scope
 

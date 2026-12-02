@@ -15,9 +15,9 @@
 
 ## Backend suite
 
-3. `cd backend && python -m pytest -q tests/test_calculation_formula_s7.py tests/test_calculation_config_s7.py tests/test_calculation_config_s7_api.py tests/test_calculation_config_s7_db.py` passes.
+3. `cd backend && python -m pytest -q tests/test_calculation_formula_s7.py tests/test_calculation_config_s7.py tests/test_calculation_config_s7_api.py tests/test_calculation_config_s7_db.py tests/test_calculation_analysis_release_db.py` passes.
 4. `cd backend && python -m pytest -q tests/test_calculation_result_entry_s6.py tests/test_calculation_result_entry_s6_db.py tests/test_append_only_revokes.py tests/test_configuring_agent_catalog_seed.py tests/test_explicit_patch.py tests/test_asked_for_p1.py tests/test_work_order_p2.py` still passes. `test_calculation_result_entry_s6_db.py` upgrades to its own target `0123_result_entry_data_model`, then to head.
-5. `cd backend && python -m pytest -q tests/test_calculation_pin_s1.py tests/test_calculation_kat_s2.py tests/test_calculation_release_s2.py tests/test_calculation_catalog_r_s3.py tests/test_calculation_catalog_decimal_s4.py tests/test_calculation_catalog_s5.py` still passes. The head assertions find `0124_calculation_configuration`.
+5. `cd backend && python -m pytest -q tests/test_calculation_pin_s1.py tests/test_calculation_kat_s2.py tests/test_calculation_release_s2.py tests/test_calculation_catalog_r_s3.py tests/test_calculation_catalog_decimal_s4.py tests/test_calculation_catalog_s5.py` still passes. The head assertions find `0129_analysis_release`.
 
 ## Analysis version (CALC-REQ-40, OQ-CALC-31)
 
@@ -113,6 +113,13 @@
 ## Unchanged
 
 50. The S1 pin, the S2 harness, the S3 R routes, and the S4 to S6 behaviour are unchanged. `bash services/r-calculator/scripts/ci-pin.sh` still ends with `ci-pin ok`.
+
+## Releasing an analysis (Marc, 2026-12-01)
+
+50a. `test_release_columns_are_both_or_neither`: setting only `released_on` or only `released_by` is refused by `ck_analyses_released_both`.
+50b. `test_the_app_role_cannot_release_without_the_flag_or_without_being_admin`: `lims_app` cannot set the columns. With the release flag, a Lab Technician still cannot. The exception is `analysis_release_required`.
+50c. `test_releasing_does_not_bump_the_version_and_a_change_clears_it`: an Admin release leaves the version at 1. A later change of `method` makes version 2 and clears both columns.
+50d. In `test_calculation_config_s7.py`, a `run_field` `match` of `{sample_name: true, qc_type: "spike"}` is stored. `match_field` is `unknown_field`. An empty `match`, and `sample_name` other than true, are `binding_invalid`.
 
 ## Not in this pass
 
