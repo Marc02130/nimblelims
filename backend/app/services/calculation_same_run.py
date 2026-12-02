@@ -12,8 +12,11 @@ OQ-CALC-41 is open. Same-run scope is not a new row-level policy. The query
 filters to the derived run, and the caller's session keeps the shipped
 policies.
 
-A binding's ``match`` selects the sample by name, by QC type code, or by
-both (Marc, 2026-12-01). With no match, the read is the Test's own sample.
+A binding's ``match`` selects the sample by name, by QC type code, by
+parent, or by a combination (Marc, 2026-12-01). ``parent`` ``child`` is a
+sample whose ``parent_sample_id`` is the sample being calculated.
+``same_parent`` is a different sample that shares that parent. ``samples.name``
+stays unique. With no match, the read is the Test's own sample.
 """
 from __future__ import annotations
 
@@ -56,6 +59,7 @@ class FieldCell:
     sample_id: Optional[UUID]
     sample_name: Optional[str]
     qc_code: Optional[str]
+    parent_sample_id: Optional[UUID]
     project_id: Optional[UUID]
     row_key: Optional[str]
     text: Optional[str]
@@ -77,6 +81,7 @@ class DataRow:
     sample_id: Optional[UUID]
     sample_name: Optional[str]
     qc_code: Optional[str]
+    parent_sample_id: Optional[UUID]
     well_position: Optional[str]
     project_id: Optional[UUID]
     tokens: Tuple[Tuple[str, DataToken], ...]
@@ -144,6 +149,7 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             FieldDefinition.name,
             Sample.name,
             Sample.project_id,
+            Sample.parent_sample_id,
             ListEntry.code,
         )
         .join(Entry, Entry.id == EntryFieldValue.entry_id)
@@ -163,6 +169,7 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             sample_id=sample_id,
             sample_name=sample_name,
             qc_code=qc_code,
+            parent_sample_id=parent_id,
             project_id=project_id,
             row_key=row_key,
             text=_entry_text(value_text, value_number),
@@ -179,13 +186,14 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             field_name,
             sample_name,
             project_id,
+            parent_id,
             qc_code,
         ) in found
     )
     raw_rows = db.execute(
         text(
             """
-            SELECT d.id, d.sample_id, d.well_position, s.project_id, s.name, q.code,
+            SELECT d.id, d.sample_id, d.well_position, s.project_id, s.name, s.parent_sample_id, q.code,
                    e.key, jsonb_typeof(e.value),
                    CASE
                        WHEN jsonb_typeof(e.value) IN ('object', 'array') THEN NULL
@@ -203,12 +211,13 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
     ).all()
     grouped: Dict[UUID, Dict[str, Any]] = {}
     order: List[UUID] = []
-    for row_id, sample_id, well, project_id, sample_name, qc_code, key, type_name, token_text in raw_rows:
+    for row_id, sample_id, well, project_id, sample_name, parent_id, qc_code, key, type_name, token_text in raw_rows:
         if row_id not in grouped:
             grouped[row_id] = {
                 "sample_id": sample_id,
                 "sample_name": sample_name,
                 "qc_code": qc_code,
+                "parent_sample_id": parent_id,
                 "well": well,
                 "project_id": project_id,
                 "tokens": [],
@@ -221,6 +230,7 @@ def load_run_reads(db: Session, run_id: UUID) -> RunReads:
             sample_id=grouped[row_id]["sample_id"],
             sample_name=grouped[row_id]["sample_name"],
             qc_code=grouped[row_id]["qc_code"],
+            parent_sample_id=grouped[row_id]["parent_sample_id"],
             well_position=grouped[row_id]["well"],
             project_id=grouped[row_id]["project_id"],
             tokens=tuple(grouped[row_id]["tokens"]),
@@ -253,20 +263,42 @@ def _match_criteria(binding: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
 
 
 def _sample_selected(
+    sample_id: Optional[UUID],
     sample_name: Optional[str],
     qc_code: Optional[str],
+    parent_sample_id: Optional[UUID],
     criteria: Mapping[str, Any],
+    test_id: Optional[UUID],
     test_name: Optional[str],
+    test_parent_id: Optional[UUID],
 ) -> bool:
-    """True when the sample meets every criterion the binding named."""
+    """True when the sample meets every criterion the binding named.
+
+    A parent match never selects the sample being calculated. ``child`` is a
+    direct child. ``same_parent`` needs a parent, and a missing parent is not
+    shared.
+    """
     by_name = criteria.get("sample_name") is True
     qc_type = criteria.get("qc_type")
     by_qc = isinstance(qc_type, str)
+    parent = criteria.get("parent")
+    by_parent = isinstance(parent, str)
     if by_name and sample_name != test_name:
         return False
     if by_qc and qc_code != qc_type:
         return False
-    return by_name or by_qc
+    if by_parent:
+        if sample_id is None or sample_id == test_id:
+            return False
+        if parent == "child":
+            if parent_sample_id != test_id:
+                return False
+        elif parent == "same_parent":
+            if test_parent_id is None or parent_sample_id != test_parent_id:
+                return False
+        else:
+            return False
+    return by_name or by_qc or by_parent
 
 
 def _one(field_name: str, chosen: Sequence[Any]) -> None:
@@ -281,6 +313,7 @@ def _read_entry_field(
     reads: RunReads,
     sample_id: Optional[UUID],
     sample_name: Optional[str],
+    parent_sample_id: Optional[UUID],
     project_id: Optional[UUID],
     derived_run_id: UUID,
 ) -> InputRead:
@@ -298,7 +331,16 @@ def _read_entry_field(
             cell
             for cell in pool
             if cell.project_id == project_id
-            and _sample_selected(cell.sample_name, cell.qc_code, criteria, sample_name)
+            and _sample_selected(
+                cell.sample_id,
+                cell.sample_name,
+                cell.qc_code,
+                cell.parent_sample_id,
+                criteria,
+                sample_id,
+                sample_name,
+                parent_sample_id,
+            )
         ]
     _one(field_name, pool)
     cell = pool[0]
@@ -337,6 +379,7 @@ def _read_row_data(
     reads: RunReads,
     sample_id: Optional[UUID],
     sample_name: Optional[str],
+    parent_sample_id: Optional[UUID],
     project_id: Optional[UUID],
     derived_run_id: UUID,
 ) -> InputRead:
@@ -354,7 +397,16 @@ def _read_row_data(
         if criteria is None:
             if row.sample_id != sample_id:
                 continue
-        elif not _sample_selected(row.sample_name, row.qc_code, criteria, sample_name):
+        elif not _sample_selected(
+            row.sample_id,
+            row.sample_name,
+            row.qc_code,
+            row.parent_sample_id,
+            criteria,
+            sample_id,
+            sample_name,
+            parent_sample_id,
+        ):
             continue
         chosen.append(row)
     wells = [row.well_position for row in chosen if row.well_position]
@@ -385,10 +437,15 @@ def read_run_field(
     reads: RunReads,
     sample_id: Optional[UUID],
     sample_name: Optional[str],
+    parent_sample_id: Optional[UUID],
     project_id: Optional[UUID],
     derived_run_id: UUID,
 ) -> InputRead:
     """Read one ``run_field`` that is not the row's own raw value."""
     if binding.get("entry_type") == "lims_run_data":
-        return _read_row_data(binding, reads, sample_id, sample_name, project_id, derived_run_id)
-    return _read_entry_field(binding, reads, sample_id, sample_name, project_id, derived_run_id)
+        return _read_row_data(
+            binding, reads, sample_id, sample_name, parent_sample_id, project_id, derived_run_id
+        )
+    return _read_entry_field(
+        binding, reads, sample_id, sample_name, parent_sample_id, project_id, derived_run_id
+    )

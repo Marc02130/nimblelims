@@ -189,6 +189,7 @@ class _Snapshot:
     references: Tuple[Tuple[str, Tuple[_ReferenceRow, ...]], ...]
     sample_id: Optional[UUID]
     sample_name: Optional[str]
+    parent_sample_id: Optional[UUID]
     project_id: Optional[UUID]
     derived_run_id: UUID
     scope_stop: Optional[str]
@@ -253,6 +254,7 @@ def _snapshot(
         references=tuple(sorted(references.items())),
         sample_id=None if sample is None else sample.id,
         sample_name=None if sample is None else sample.name,
+        parent_sample_id=None if sample is None else sample.parent_sample_id,
         project_id=None if sample is None else sample.project_id,
         derived_run_id=derived,
         scope_stop=scope_stop(derived, path_run_id, supplied_run_id),
@@ -305,6 +307,7 @@ class RowReader:
                     self._snapshot.run_reads,
                     self._snapshot.sample_id,
                     self._snapshot.sample_name,
+                    self._snapshot.parent_sample_id,
                     self._snapshot.project_id,
                     self._snapshot.derived_run_id,
                 )

@@ -400,7 +400,7 @@ def test_experiment_data_on_the_samples_row_is_read(
     assert r.json()["result_entry"]["calculated_result"] == "0.050"
 
 
-def _qc_sample(db, user, like_id, name: str, code: str):
+def _qc_sample(db, user, like_id, name: str, code: str, parent_id=None):
     """Another sample in the same project, with a QC type code."""
     from models.list import List, ListEntry
 
@@ -429,6 +429,7 @@ def _qc_sample(db, user, like_id, name: str, code: str):
         matrix=original.matrix,
         project_id=original.project_id,
         qc_type=qc.id,
+        parent_sample_id=parent_id,
         created_by=user.id,
         modified_by=user.id,
     )
@@ -500,6 +501,111 @@ def test_sample_name_and_qc_type_together_exclude_a_different_spike(
     r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
     assert r.json()["attempt"]["stop_code"] == "reference_missing"
     assert "0.090" not in r.text
+
+
+def test_a_child_with_qc_type_spike_is_read_and_not_the_sample_or_an_unrelated_spike(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"parent": "child", "qc_type": "spike"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    child = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Child {uuid4().hex[:6]}", "spike", parent_id=UUID(sample_id)
+    )
+    grandchild = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Grand {uuid4().hex[:6]}", "spike", parent_id=child.id
+    )
+    other = _qc_sample(db_session, test_admin_user, sample_id, f"Other {uuid4().hex[:6]}", "spike")
+    _insert_row_data(db_session, test_admin_user, run_id, UUID(sample_id), '{"od": "0.010"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, child.id, '{"od": "0.080"}', well="B1")
+    _insert_row_data(db_session, test_admin_user, run_id, grandchild.id, '{"od": "0.099"}', well="C1")
+    _insert_row_data(db_session, test_admin_user, run_id, other.id, '{"od": "0.070"}', well="D1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.080"
+    assert "0.010" not in r.text and "0.099" not in r.text and "0.070" not in r.text
+
+
+def test_two_children_with_the_same_qc_type_are_reference_ambiguous(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"parent": "child", "qc_type": "spike"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    first = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Child A {uuid4().hex[:6]}", "spike", parent_id=UUID(sample_id)
+    )
+    second = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Child B {uuid4().hex[:6]}", "spike", parent_id=UUID(sample_id)
+    )
+    _insert_row_data(db_session, test_admin_user, run_id, first.id, '{"od": "0.050"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, second.id, '{"od": "0.060"}', well="B1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_ambiguous"
+    assert "2 values" in r.json()["attempt"]["stop_detail"]
+    assert r.json()["result_entry"]["calculated_result"] is None
+
+
+def test_a_sibling_that_shares_the_parent_and_qc_type_is_read(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    parent = _qc_sample(db_session, test_admin_user, sample_id, f"Parent {uuid4().hex[:6]}", "negative")
+    subject = db_session.get(Sample, UUID(sample_id))
+    subject.parent_sample_id = parent.id
+    db_session.commit()
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"parent": "same_parent", "qc_type": "spike"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    sibling = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Sib {uuid4().hex[:6]}", "spike", parent_id=parent.id
+    )
+    child = _qc_sample(
+        db_session, test_admin_user, sample_id, f"Kid {uuid4().hex[:6]}", "spike", parent_id=UUID(sample_id)
+    )
+    _insert_row_data(db_session, test_admin_user, run_id, UUID(sample_id), '{"od": "0.010"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, sibling.id, '{"od": "0.080"}', well="B1")
+    _insert_row_data(db_session, test_admin_user, run_id, child.id, '{"od": "0.030"}', well="C1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.080"
+    assert "0.010" not in r.text and "0.030" not in r.text
+
+
+def test_a_missing_parent_is_not_shared(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    subject = db_session.get(Sample, UUID(sample_id))
+    subject.parent_sample_id = None
+    db_session.commit()
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("lims_run_data", "od", match={"parent": "same_parent", "qc_type": "spike"})),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    other = _qc_sample(db_session, test_admin_user, sample_id, f"Loose {uuid4().hex[:6]}", "spike")
+    _insert_row_data(db_session, test_admin_user, run_id, UUID(sample_id), '{"od": "0.010"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, other.id, '{"od": "0.090"}', well="B1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_missing"
+    assert "0.010" not in r.text and "0.090" not in r.text
 
 
 def test_two_samples_with_the_same_qc_type_are_reference_ambiguous(

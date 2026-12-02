@@ -334,15 +334,21 @@ class ParsedConfig:
 # ---- small readers ----------------------------------------------------------
 
 
+_MATCH_PARENTS = ("child", "same_parent")
+
+
 def _parse_match(raw: Any, where: str, stage: str) -> dict[str, Any]:
-    """Sample name, QC type, or both (Marc, 2026-12-01).
+    """Sample name, QC type, parent, or a combination (Marc, 2026-12-01).
 
     ``sample_name`` true matches ``samples.name`` of the row being calculated.
     ``qc_type`` is ``list_entries.code`` on ``samples.qc_type``, not the display
-    name. At least one is required. More than one match stays ambiguous.
+    name. ``parent`` ``child`` is a sample whose ``parent_sample_id`` is the
+    sample being calculated. ``parent`` ``same_parent`` is a different sample
+    that shares that parent. ``samples.name`` stays unique. At least one
+    criterion is required. More than one match stays ambiguous.
     """
     obj = _object(raw, f"{where}: match", stage)
-    _check_keys(obj, ("sample_name", "qc_type"), f"{where}: match", stage)
+    _check_keys(obj, ("sample_name", "qc_type", "parent"), f"{where}: match", stage)
     match: dict[str, Any] = {}
     if "sample_name" in obj:
         if obj["sample_name"] is not True:
@@ -356,10 +362,21 @@ def _parse_match(raw: Any, where: str, stage: str) -> dict[str, Any]:
         match["qc_type"] = _text(
             obj["qc_type"], f"{where}: match qc_type", MAX_LABEL_LENGTH, stage, "binding_invalid"
         )
+    if "parent" in obj:
+        parent = obj["parent"]
+        if parent not in _MATCH_PARENTS:
+            raise ConfigRefusal(
+                "binding_invalid",
+                f"{where}: match parent is child or same_parent. "
+                "child is a sample whose parent is the sample being calculated. "
+                "same_parent is a different sample that shares that parent.",
+                stage,
+            )
+        match["parent"] = parent
     if not match:
         raise ConfigRefusal(
             "binding_invalid",
-            f"{where}: match names sample_name, a qc_type, or both.",
+            f"{where}: match names sample_name, a qc_type, a parent, or a combination of them.",
             stage,
         )
     return match

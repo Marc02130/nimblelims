@@ -253,6 +253,8 @@ def test_binding_text_reads_each_kind_and_marks_a_direct_value_as_lab_bound() ->
         {},
     )
     assert matched is not None and "matched on the sample name and QC type spike" in matched
+    child = binding_text(field("OD 450", match={"parent": "child", "qc_type": "spike"}), {}, {})
+    assert child is not None and "matched on a child of the sample and QC type spike" in child
     assert "output mean of stage cv" in binding_text({"kind": "stage_output", "stage": "cv", "output": "mean"}, {}, {})
     reference = {"kind": "reference", "analyte_id": A, "value": "calculated"}
     assert binding_text(reference, {}, {A: "Protein"}) == "the calculated value of analyte Protein in the same run"

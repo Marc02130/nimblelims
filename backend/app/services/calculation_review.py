@@ -284,6 +284,10 @@ def binding_text(
             parts = []
             if match.get("sample_name") is True:
                 parts.append("the sample name")
+            if match.get("parent") == "child":
+                parts.append("a child of the sample")
+            elif match.get("parent") == "same_parent":
+                parts.append("a sample that shares its parent")
             if match.get("qc_type"):
                 parts.append(f"QC type {match['qc_type']}")
             if parts:

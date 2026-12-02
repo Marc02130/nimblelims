@@ -459,11 +459,21 @@ def test_a_run_field_binding_names_the_entry_type_and_the_field() -> None:
     stage["bindings"]["value"] = field("OD 450", match={"sample_name": True, "qc_type": "spike"})
     parsed = parse_config(config(stage), context()).to_json()
     assert parsed["stages"][0]["bindings"]["value"]["match"] == {"sample_name": True, "qc_type": "spike"}
+    stage["bindings"]["value"] = field("OD 450", match={"parent": "child", "qc_type": "spike"})
+    parsed = parse_config(config(stage), context()).to_json()
+    assert parsed["stages"][0]["bindings"]["value"]["match"] == {"parent": "child", "qc_type": "spike"}
+    stage["bindings"]["value"] = field("OD 450", match={"parent": "same_parent"})
+    parsed = parse_config(config(stage), context()).to_json()
+    assert parsed["stages"][0]["bindings"]["value"]["match"] == {"parent": "same_parent"}
     stage["bindings"]["value"] = field("OD 450", match_field="Sample ID")
     assert refused(config(stage)).code == "unknown_field"
     stage["bindings"]["value"] = field("OD 450", match={})
     assert refused(config(stage)).code == "binding_invalid"
     stage["bindings"]["value"] = field("OD 450", match={"sample_name": False})
+    assert refused(config(stage)).code == "binding_invalid"
+    stage["bindings"]["value"] = field("OD 450", match={"parent": "parent"})
+    assert refused(config(stage)).code == "binding_invalid"
+    stage["bindings"]["value"] = field("OD 450", match={"parent": True})
     assert refused(config(stage)).code == "binding_invalid"
     for bad in (
         {"kind": "run_field", "entry_type": "experiment", "field_name": "x"},
