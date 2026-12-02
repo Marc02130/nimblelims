@@ -136,6 +136,7 @@ services:
 
   # MCP sidecar. HTTP client to backend only. Read-only unless MCP_READ_ONLY=false.
   # No database URL. Do not put a real token in NIMBLELIMS_ACCESS_TOKEN here.
+  # The server ignores it on this 0.0.0.0 bind; it applies on stdio or a loopback MCP_HOST only.
   mcp:
     build:
       context: ./services/mcp

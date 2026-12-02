@@ -56,7 +56,7 @@ Do not point stdio at `http://backend:8000`. That name exists only on the Compos
 | `MCP_HOST` | `0.0.0.0` | HTTP bind address. |
 | `MCP_PORT` | `8100` | HTTP port. Must be an integer from 1 to 65535. |
 | `MCP_TRANSPORT` | `streamable-http` | `streamable-http` or `stdio`. |
-| `NIMBLELIMS_ACCESS_TOKEN` | empty | Optional Bearer token for local dogfood. Never commit a real token. Not set in the image or in Compose. |
+| `NIMBLELIMS_ACCESS_TOKEN` | empty | Optional Bearer token for local dogfood. Used on stdio, or on HTTP when `MCP_HOST` is loopback. Ignored on any other bind. Never commit a real token. Not set in the image or in Compose. |
 
 The lab timezone is required. It is stored in `lab_settings.timezone` and set by an administrator at the required post-login step, or with `PATCH /v1/lab-settings`. There is no environment fallback. `current_lab_day()` raises until it is set. The MCP process does not seed a zone.
 
@@ -68,13 +68,21 @@ Resolution order for each tool call:
 
 1. `Authorization: Bearer` on **this** MCP request, if the client sent one.
 2. Token stored by `login` for this MCP session.
-3. `NIMBLELIMS_ACCESS_TOKEN`.
+3. `NIMBLELIMS_ACCESS_TOKEN`, on stdio or when `MCP_HOST` is a loopback address only.
 
-`login` calls `POST /auth/login` and keeps `access_token` in memory. The tool result does not include the token. `logout` calls `POST /auth/logout` (revokes the JWT) and drops the stored token. It does not delete lab data.
+`login` calls `POST /auth/login` and keeps `access_token` in memory. The tool result does not include the token. `logout` calls `POST /auth/logout` (revokes the JWT) and drops the stored token if it is the one it revoked. It does not delete lab data.
 
-Streamable HTTP in mcp 2.3 does not mint a session id. Without an `mcp-session-id` header, `login` stores one process-wide token under an internal `"http"` slot. A request that brings its own `Authorization` header still wins, so that stored token is not applied to a caller who sent a different one. On stdio the slot is per process (`"stdio"`). Do not share one HTTP process among people who should have different permissions.
+Where `login` keeps the token:
 
-Claude Desktop's usual config is a URL and does not send `Authorization`. Use the `login` tool, or set `NIMBLELIMS_ACCESS_TOKEN` for a single local user. If your client has a real headers field, send `Authorization: Bearer <token>`. Do not add a headers key to a client that does not support one.
+- **Stdio.** One slot for the process. Stdio has one local client.
+- **Streamable HTTP, handshake protocol (2025-era).** On the server-side connection of the session this server issued. The session manager mints the `mcp-session-id`, routes only requests that carry it to that connection, and answers 404 for any id it did not issue. The token is gone when the session ends. A different session, or a request with no session, never sees it.
+- **Streamable HTTP, 2026-07-28 protocol, or stateless HTTP.** Every request gets a new connection and there is no server-issued session, so there is nowhere to keep a token. `login` does not send the password and returns `token_stored: false`. Send `Authorization: Bearer <token>` on each MCP request instead.
+
+There is no process-wide login token on HTTP. A client-sent `mcp-session-id` header is not used to look up a token.
+
+`NIMBLELIMS_ACCESS_TOKEN` is the operator's own token. On an HTTP bind that is not loopback (for example the Compose default `0.0.0.0`) it would be lent to every caller who sends no `Authorization`, so the server ignores it there and logs a warning at startup.
+
+Claude Desktop's usual config is a URL and does not send `Authorization`. For a single local user, use stdio, or run the HTTP server with `MCP_HOST=127.0.0.1` and `NIMBLELIMS_ACCESS_TOKEN`. If your client has a real headers field, send `Authorization: Bearer <token>`. Do not add a headers key to a client that does not support one.
 
 Do not turn on SDK debug logging that prints tool arguments. `login` receives a password. This server logs backend method and path only.
 
