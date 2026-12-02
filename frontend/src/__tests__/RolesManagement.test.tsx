@@ -29,7 +29,7 @@ const mockAdminUser = {
   username: 'admin',
   email: 'admin@example.com',
   role: 'Administrator',
-  permissions: ['user:manage', 'config:edit', 'sample:read'],
+  permissions: ['user:manage', 'role:manage', 'config:edit', 'sample:read'],
 };
 
 const mockNonAdminUser = {

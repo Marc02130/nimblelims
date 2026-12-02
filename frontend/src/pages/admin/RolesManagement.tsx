@@ -60,7 +60,8 @@ const RolesManagement: React.FC = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Role | null>(null);
 
-  const canEdit = hasPermission('user:manage') || hasPermission('config:edit');
+  const canView = hasPermission('user:manage') || hasPermission('config:edit');
+  const canEdit = hasPermission('role:manage');
 
   useEffect(() => {
     loadRoles();
@@ -268,7 +269,7 @@ const RolesManagement: React.FC = () => {
     },
   ];
 
-  if (!canEdit && !hasPermission('sample:read')) {
+  if (!canView && !canEdit && !hasPermission('sample:read')) {
     return (
       <Box>
         <Alert severity="warning">
