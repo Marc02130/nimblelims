@@ -1,6 +1,6 @@
 # UAT: calculations S9, the stage runner and the first calculation write
 
-**Scope:** CALC-REQ-25, 26, 30, 21, 48 (run time), 49 (the calculation write), 53, 4a (timeouts recorded on the attempt), 37, and 58. Migration `0127_calculation_attempts`. The stage runner runs an active configuration on a result-entry row. Each run records an append-only calculation attempt with its provenance. On success it writes calculated and reported. On a stop it clears both and runs no later stage. Test cases and dry runs run through the same runner, so the S8 activation review shows real outcomes. Nothing here writes to `results`.
+**Scope:** CALC-REQ-25, 26, 30, 21, 48 (run time), 49 (the calculation write), 53, 4a (timeouts recorded on the attempt), 37, and 58. Migrations `0127_calculation_attempts` and `0128_calculation_run_no_r_lock`. The stage runner runs an active configuration on a result-entry row. Each run records an append-only calculation attempt with its provenance. On success it writes calculated and reported. On a stop it clears both and runs no later stage. Test cases and dry runs run through the same runner, so the S8 activation review shows real outcomes. Nothing here writes to `results`.
 
 **Branch:** `calculations`. Do not merge to `main` from this slice alone.
 
@@ -19,11 +19,11 @@
 ## Backend suite
 
 4. `cd backend && python -m pytest -q tests/test_calculation_runner_s9.py tests/test_calculation_attempts_s9_api.py tests/test_calculation_attempts_s9_db.py` passes.
-5. `cd backend && python -m pytest -q tests/test_calculation_activation_s8.py tests/test_calculation_activation_s8_api.py tests/test_calculation_activation_s8_db.py tests/test_calculation_config_s7_db.py tests/test_append_only_revokes.py tests/test_instant_timestamptz.py` still passes. The head assertions find `0127_calculation_attempts`.
+5. `cd backend && python -m pytest -q tests/test_calculation_activation_s8.py tests/test_calculation_activation_s8_api.py tests/test_calculation_activation_s8_db.py tests/test_calculation_config_s7_db.py tests/test_append_only_revokes.py tests/test_instant_timestamptz.py` still passes. The head assertions find `0128_calculation_run_no_r_lock`.
 
 ## The first calculation write (CALC-REQ-49, 53)
 
-6. `test_copy_raw_writes_0_026_to_calculated_and_reported_and_links_the_attempt`: a raw `0.026` with a `copy_raw` configuration gives calculated `0.026` and reported `0.026`. The row's `calculation_attempt_id` is the attempt. The attempt's lock hash equals the `/health` lock hash, and the digest is the built image digest.
+6. `test_copy_raw_writes_0_026_to_calculated_and_reported_and_links_the_attempt`: a raw `0.026` with a `copy_raw` configuration gives calculated `0.026` and reported `0.026`. The row's `calculation_attempt_id` is the attempt. The attempt's lock hash and digest are empty, and R is not called.
 7. `test_copy_raw_writes_the_raw_string_to_calculated_and_reported`, `test_copy_raw_keeps_trailing_zeros_and_never_converts`: the raw string is written unchanged.
 8. `test_reported_can_be_overwritten_after_the_calculation_wrote_it`: a person changes the reported value. The calculated value and the link stay.
 9. `test_a_formula_result_is_written_to_both`, `test_a_saved_formula_is_run_from_its_pinned_text`, `test_a_boolean_formula_is_written_as_true_or_false`.
@@ -40,13 +40,13 @@
     - `test_convert_units_unit_not_found_stops`, `test_convert_units_across_unit_types_stops_with_the_type_mismatch_code`
     - `test_a_reference_that_cannot_be_read_stops`
     - `test_a_stage_with_no_on_fail_declaration_stops_on_fail_undeclared`, `test_an_unusable_declaration_fails_closed`
-14. `test_a_formula_error_stops_with_its_excel_text_and_no_stop_code`: the attempt holds `#DIV/0!` in `formula_error`.
+14. `test_a_formula_error_stops_with_a_defined_code_and_a_readable_message`: the attempt's stop code is `formula_error` and `stop_detail` says what went wrong, with no Excel token.
 15. DB, `test_a_stopped_attempt_clears_both_values_on_the_row`, and `test_the_stop_and_summary_rules_are_checked_by_the_database`: the database refuses a stopped attempt that carries a value or no stop.
 
 ## Refusals before the call is accepted (CALC-REQ-25, HTTP 400, nothing recorded)
 
 16. `test_a_draft_configuration_is_not_run` (`configuration_not_active`), `test_an_analyte_with_no_configuration_is_refused` (`configuration_missing`).
-17. `test_a_lock_or_sandbox_refusal_writes_no_attempt`: each `/health` refusal (`lock_hash`, `lock_mismatch`, `missing_digest`, `ill_formed_digest`, `sandbox`) is HTTP 400 and writes no attempt.
+17. `test_a_lock_or_sandbox_refusal_writes_no_attempt`: for a configuration that calls R, each `/health` refusal (`lock_hash`, `lock_mismatch`, `missing_digest`, `ill_formed_digest`, `sandbox`) is HTTP 400 and writes no attempt. A configuration with no R stage is not refused this way.
 18. `test_an_r_refusal_mid_run_that_is_not_a_timeout_writes_nothing`, `test_a_refusal_that_is_not_a_timeout_is_raised_and_nothing_is_recorded`.
 19. `test_a_row_is_calculated_once_in_s9` (`already_calculated`), `test_a_knocked_out_row_is_not_calculated` (`row_knocked_out`), `test_a_published_run_is_not_calculated` (`run_published`).
 20. `test_a_run_field_s9_cannot_read_is_refused_before_the_call` (`binding_not_readable`), `test_raw_units_that_differ_from_the_pairing_unit_are_refused_for_copy_raw` (`raw_units_differ`, OQ-CALC-39).
@@ -85,7 +85,15 @@
 41. `test_an_unreadable_dry_run_is_refused_and_records_nothing` (`dry_run_invalid`), `test_a_dry_run_on_an_analyte_with_no_configuration_is_refused`, `test_a_dry_run_of_a_reference_reads_the_inputs_references`.
 42. `test_no_s9_route_is_on_the_agent_allow_list`: the configuring agent cannot calculate, run test cases, or dry run.
 
-## Database (migration 0127)
+## A calculation run
+
+36a. `test_a_run_with_no_r_stage_writes_every_row_and_never_calls_r`: one call calculates every eligible row, writes them together, and does not call R. A later row reads an earlier row's calculated value from the same run.
+36b. `test_a_run_checks_r_once_when_any_row_calls_r`: `/health` is read once for the run, and the lock hash is the one `/health` reported.
+36c. `test_an_r_refusal_partway_through_a_run_writes_nothing`: a non-timeout R refusal on a later row leaves the earlier rows unwritten. No attempt is recorded. The response names the row.
+36d. `test_a_formula_error_on_one_row_does_not_abort_the_other_rows`.
+36e. `test_a_reference_with_two_rows_names_the_analyte_and_the_count`, and `test_raw_units_that_differ_from_the_pairing_unit_are_refused_for_copy_raw`: the messages name the analyte and the row count, or the two units and `convert_units`.
+
+## Database (migrations 0127 and 0128)
 
 43. `test_0127_schema_shape`: the attempts table, the link column, the new outcome columns, row-level security forced, the triggers, and the privileges (SELECT and INSERT only). The result-entry guard's owner is the attempts table's owner.
 44. `test_an_attempt_is_recorded_for_the_signed_in_user_with_the_database_clock` (`calculation_attempt_actor`), `test_an_attempt_names_the_test_analyte_run_and_analysis_of_its_row` (`calculation_attempt_scope`).
@@ -103,7 +111,7 @@
 ## API against a running stack (manual)
 
 52. Sign in as the Admin. Save and activate a `copy_raw` configuration on an analyte (S7 and S8). Start a LIMS run for a sample with that analysis and type a raw value `0.026` on the analyte's row.
-53. `POST /v1/lims-runs/{run_id}/result-entries/{row_id}/calculate`. The answer is HTTP 200. `result_entry.calculated_result` and `reported_result` are `0.026`. `attempt.status` is `completed` and `attempt.run_summary` is `pass`. `attempt.lock_hash` equals the `lock_hash` that the R calculator's `/health` reports.
+53. `POST /v1/lims-runs/{run_id}/calculate`. The answer is HTTP 200. The row's calculated and reported values are `0.026`. The attempt status is `completed` and the run summary is `pass`. `lock_hash` is empty, because this configuration calls no R route. A configuration that calls R reports the `lock_hash` from `/health`, and a run of many such rows reads `/health` once.
 54. Call it again. The answer is HTTP 400 `already_calculated` and `GET .../calculation-attempts` still lists one attempt.
 55. Sign in as the Lab Technician. On a second row, calculate. It succeeds. Sign in as a user with only `config:edit`. The call is HTTP 403.
 56. Stop the R calculator container and calculate a row whose configuration has an R stage. The answer is HTTP 400 and no attempt is listed.
@@ -111,5 +119,5 @@
 ## Notes for the reviewer
 
 - OQ-CALC-25, 46, 39, and 40 are applied provisionally, as listed in the manual.
-- A formula error stops with its Excel text and no stop code. `unit_type_mismatch` is a provisional spelling.
+- A formula error stops with code `formula_error` and a readable message. `unit_type_mismatch` is the accepted spelling. A qualified `<` or `>` writes nothing until S11.
 - There is no user interface for calculating a row in S9, and no release-state check of the calculator.
