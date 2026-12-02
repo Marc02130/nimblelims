@@ -285,7 +285,9 @@ def cutoff_text(cutoff: Mapping[str, Any]) -> str:
     return (
         f"A {end} cutoff of {cutoff.get('value')} on output {cutoff.get('output')} of stage "
         f"{cutoff.get('stage')}, kind {cutoff.get('kind')} ({cutoff.get('label')}). "
-        f"A value past it is stored {symbol} with that limit.{detect}"
+        f"Calculated keeps the calculated value. Reported is {symbol}. "
+        f"The result qualifier says {'below' if cutoff_type == 'low' else 'above'} "
+        f"and this cutoff's kind and label.{detect}"
     )
 
 

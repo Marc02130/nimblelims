@@ -169,11 +169,14 @@ def test_a_low_cutoff_stores_the_qualified_value_and_is_not_a_stop() -> None:
     outcome = run(raw, Reader({"reading": "0.01"}))
     assert outcome.status == ATTEMPT_COMPLETED
     assert outcome.stop_code is None
-    assert outcome.calculated == "<0.05" and outcome.reported == "<0.05"
+    assert outcome.calculated == "0.01" and outcome.reported == "<"
     note = outcome.result_note
     assert note is not None
     assert note["kind"] == "below_detection" and note["label"] == "BDL"
     assert note["qualifier"] == "<" and note["non_detect"] is True
+    assert note["result_qualifier"] == "below below_detection (BDL)"
+    assert note["limit"] == "0.05"
+    assert "detection limit" not in note["result_qualifier"]
     assert note["code"] != "reference_stopped"
 
 
@@ -196,11 +199,14 @@ def test_a_high_cutoff_keeps_the_number_and_reports_the_qualified_value() -> Non
     )
     outcome = run(raw, Reader({"reading": "150"}))
     assert outcome.status == ATTEMPT_COMPLETED and outcome.stop_code is None
-    assert outcome.calculated == "150" and outcome.reported == ">100"
+    assert outcome.calculated == "150" and outcome.reported == ">"
     note = outcome.result_note
     assert note is not None
     assert note["kind"] == "above_range" and note["non_detect"] is False
     assert note["qualifier"] == ">"
+    assert note["result_qualifier"] == "above above_range (Above range)"
+    assert note["limit"] == "100"
+    assert "reporting limit" not in note["result_qualifier"]
 
 
 def test_two_kinds_that_both_show_less_than_stay_distinct() -> None:
@@ -214,11 +220,11 @@ def test_two_kinds_that_both_show_less_than_stay_distinct() -> None:
 
     first = one("below_detection", "BDL", "calculated")
     second = one("below_range", "Below range", "reported")
-    assert first.calculated == second.calculated == "<0.05"
+    assert first.calculated == second.calculated == "0.01"
+    assert first.reported == second.reported == "<"
     assert first.result_note is not None and second.result_note is not None
-    assert first.result_note["kind"] == "below_detection"
-    assert second.result_note["kind"] == "below_range"
-    assert first.result_note["label"] != second.result_note["label"]
+    assert first.result_note["result_qualifier"] == "below below_detection (BDL)"
+    assert second.result_note["result_qualifier"] == "below below_range (Below range)"
 
 
 def test_a_missing_input_is_not_given_a_cutoff() -> None:
@@ -259,12 +265,14 @@ def test_an_inverse_below_the_declared_low_cutoff_is_stored_and_not_a_stop() -> 
     assert outcome.status == ATTEMPT_COMPLETED and outcome.stop_code is None
     assert outcome.stages[0]["status"] == STAGE_QUALIFIED
     assert outcome.stages[1]["status"] == STAGE_SKIPPED
-    assert outcome.calculated == "<0.02" and outcome.reported == "<0.02"
+    assert outcome.calculated is None and outcome.reported == "<"
     assert outcome.result_note is not None and outcome.result_note["non_detect"] is True
+    assert outcome.result_note["result_qualifier"] == "below below_range (Below range)"
+    assert "0.02" not in (outcome.calculated or "")
     assert stub.calls == []
 
 
-def test_an_inverse_past_the_high_end_stores_the_qualified_value_in_both_fields() -> None:
+def test_an_inverse_past_the_high_end_leaves_calculated_empty() -> None:
     raw = config(
         catalog(
             "inv",
@@ -284,10 +292,12 @@ def test_an_inverse_past_the_high_end_stores_the_qualified_value_in_both_fields(
         cutoffs=[cutoff("high_end", "high", "2.4", "above_range", "Above range", "inv", "concentration")],
     )
     outcome = run(raw, Reader({"resp": "3"}), StubR())
-    assert outcome.calculated == ">2.4" and outcome.reported == ">2.4"
+    assert outcome.calculated is None and outcome.reported == ">"
     note = outcome.result_note
     assert note is not None and note["non_detect"] is False
+    assert note["result_qualifier"] == "above above_range (Above range)"
     assert "No number was computed" in note["message"]
+    assert "2.4" not in (outcome.calculated or "") and outcome.reported == ">"
 
 
 def test_a_cutoff_with_no_type_cannot_be_activated_or_run() -> None:

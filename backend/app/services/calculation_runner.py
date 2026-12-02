@@ -27,9 +27,10 @@ How a stage ends
   (``unspecified``). Not a failure.
 * ``qualified``: an inverse function answered ``<`` or ``>``. Not a stop and
   not missing. A stage that reads its output does not run (``skipped``).
-  When the configuration declares a cutoff of that type on the chosen output,
-  calculated and reported are written with that limit. With no such cutoff,
-  no limit is invented and nothing is written on the row.
+  When the configuration declares a cutoff of that type on the chosen output
+  and no number was computed, calculated stays empty. Reported is the symbol
+  only, and the result qualifier names that cutoff. With no such cutoff, no
+  limit is invented and nothing is written on the row.
 * ``stopped``: a stage stop (CALC-REQ-25) or a lab-written formula error
   (``formula_error``, with a readable message). The attempt stops, nothing
   further runs, and calculated and reported are cleared.
@@ -894,24 +895,36 @@ def run_plan(plan: Plan, ctx: RunContext) -> RunOutcome:
     return outcome
 
 
+def _symbol(cutoff: Cutoff) -> str:
+    return "<" if cutoff.cutoff_type == "low" else ">"
+
+
+def _result_qualifier(cutoff: Cutoff) -> str:
+    """Above or below, then the cutoff's own kind and label.
+
+    The words are the ones the configuration stored. They are not a fixed
+    phrase such as a detection limit or a reporting limit.
+    """
+    side = "below" if cutoff.cutoff_type == "low" else "above"
+    return f"{side} {cutoff.kind} ({cutoff.label})"
+
+
 def _qualified_note(cutoff: Cutoff, *, computed: Optional[str]) -> Dict[str, Any]:
-    """The stored kind. The symbol alone is not the kind."""
-    symbol = "<" if cutoff.cutoff_type == "low" else ">"
+    """The stored kind. Calculated is never the limit, and reported is the symbol."""
     if computed is None:
         message = (
-            "The value is past a cutoff. No number was computed, so calculated "
-            "and reported both hold the qualified value."
-        )
-    elif cutoff.cutoff_type == "high":
-        message = (
-            "The value is past a high cutoff. Calculated holds the computed number "
-            "and reported holds the qualified value."
+            "No number was computed, so calculated is empty. Reported holds the symbol. "
+            "The result qualifier names the cutoff."
         )
     else:
-        message = "The value is past a low cutoff. Calculated and reported hold the qualified value."
+        message = (
+            "Calculated holds the calculated value. Reported holds the symbol. "
+            "The result qualifier names the cutoff."
+        )
     return {
         "code": "result_qualified",
-        "qualifier": symbol,
+        "qualifier": _symbol(cutoff),
+        "result_qualifier": _result_qualifier(cutoff),
         "limit": cutoff.value,
         "kind": cutoff.kind,
         "label": cutoff.label,
@@ -928,11 +941,12 @@ def _apply_cutoffs(
 ) -> None:
     """Store a value past a declared cutoff. A missing value is left as it is.
 
-    A low cutoff writes ``<`` and the limit in both calculated and reported.
-    It is the only cutoff that is a non-detect. A high cutoff on a computed
-    number keeps that number in calculated and writes ``>`` and the limit in
-    reported. An inverse that computed no number writes the qualified value in
-    both. ``limit_compare`` is not asked to choose either field.
+    Low and high use the same three fields. Calculated keeps the calculated
+    value and is never the limit or the symbol plus the limit. Reported is
+    ``<`` or ``>`` only. The result qualifier says below or above, then the
+    cutoff's kind and label. Only a low cutoff is a non-detect. An inverse
+    that computed no number leaves calculated empty and does not invent one.
+    ``limit_compare`` is not asked which field a later step reads.
     """
     pointer = records.get(plan.result_stage)
     if pointer is None or not plan.cutoffs:
@@ -950,9 +964,8 @@ def _apply_cutoffs(
         chosen = [cutoff for cutoff in matching if cutoff.cutoff_type == wanted]
         if len(chosen) != 1 or not isinstance(symbol, str):
             return
-        text = f"{symbol}{chosen[0].value}"
-        outcome.calculated = text
-        outcome.reported = text
+        outcome.calculated = None
+        outcome.reported = symbol
         outcome.result_note = _qualified_note(chosen[0], computed=None)
         return
     number = outcome.calculated
@@ -979,12 +992,11 @@ def _apply_cutoffs(
         }
         return
     if len(low) == 1:
-        text = f"<{low[0].value}"
-        outcome.calculated = text
-        outcome.reported = text
+        outcome.calculated = number
+        outcome.reported = "<"
         outcome.result_note = _qualified_note(low[0], computed=number)
         return
     if len(high) == 1:
         outcome.calculated = number
-        outcome.reported = f">{high[0].value}"
+        outcome.reported = ">"
         outcome.result_note = _qualified_note(high[0], computed=number)
