@@ -1,0 +1,436 @@
+"""Calculations S10: a calculation reads values already in the same LIMS run.
+
+The run is the Test's ``lims_run_id``. A different id in ``X-Lims-Run-Id``
+stops ``reference_missing`` and returns no id and no value. Two matches are
+``reference_ambiguous``. ``lims_run_data.row_data`` is one top-level key.
+OQ-CALC-40 and OQ-CALC-41 are not decided here.
+"""
+from __future__ import annotations
+
+from typing import Optional
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import text
+
+from app.main import app
+from app.services.calculation_attempt_service import calculation_r_client
+from models.entry import Entry, EntryFieldDefinition, EntryFieldValue
+from models.experiment import Experiment, ExperimentDetail
+from models.field_definition import FieldDefinition
+from models.sample import Sample
+from tests.test_calculation_attempts_s9_api import (  # noqa: F401
+    StubClient,
+    _activated,
+    _calculate,
+    _cfg,
+    _copy_raw,
+    _run_with_raw,
+)
+
+
+@pytest.fixture
+def r_stub():
+    stub = StubClient()
+    app.dependency_overrides[calculation_r_client] = lambda: stub
+    yield stub
+    app.dependency_overrides.pop(calculation_r_client, None)
+from tests.test_calculation_result_entry_s6 import _started_run
+from tests.test_result_promotion import (
+    analysis_and_analyte,
+    auth_headers,
+    sample_id,
+    template_id,
+)
+
+
+def _binding(entry_type: str, field_name: str, match_field: Optional[str] = None) -> dict:
+    return {
+        "kind": "run_field",
+        "entry_type": entry_type,
+        "field_name": field_name,
+        "match_field": match_field,
+    }
+
+
+def _copy_of(binding: dict) -> dict:
+    stage = {**_copy_raw(), "bindings": {"value": binding}}
+    return _cfg(stage, result={"stage": "copy", "output": "calculated"}, name="Read")
+
+
+def _field(db, user, name: str) -> FieldDefinition:
+    field = FieldDefinition(
+        name=name,
+        entity_type="experiment",
+        data_type="text",
+        display_name=name,
+        is_materialized_column=False,
+        created_by=user.id,
+        modified_by=user.id,
+    )
+    db.add(field)
+    db.flush()
+    return field
+
+
+def _entry(db, user, run_id, entry_type: str) -> Entry:
+    entry = Entry(
+        lims_run_id=None if run_id is None else UUID(str(run_id)),
+        entry_type=entry_type,
+        name=f"S10 {uuid4().hex[:8]}",
+        created_by=user.id,
+        modified_by=user.id,
+    )
+    db.add(entry)
+    db.flush()
+    return entry
+
+
+def _cell(db, user, entry, field, sample, value: Optional[str]) -> EntryFieldValue:
+    db.add(EntryFieldDefinition(entry_id=entry.id, field_definition_id=field.id, sort_order=0))
+    cell = EntryFieldValue(
+        entry_id=entry.id,
+        field_definition_id=field.id,
+        sample_id=None if sample is None else UUID(str(sample)),
+        value_text=value,
+        created_by=user.id,
+    )
+    db.add(cell)
+    db.commit()
+    return cell
+
+
+def _started(client, headers, ids, template, sample):
+    return _run_with_raw(client, headers, ids, template, sample, {"lead_id": "1"})
+
+
+def _insert_row_data(db, user, run_id, sample_id, payload: str, well: str = "A1"):
+    row_id = uuid4()
+    db.execute(
+        text(
+            """
+            INSERT INTO lims_run_data (id, lims_run_id, sample_id, well_position, row_data, created_by)
+            VALUES (:id, :run, :sample, :well, CAST(:payload AS jsonb), :user)
+            """
+        ),
+        {
+            "id": row_id,
+            "run": UUID(run_id),
+            "sample": None if sample_id is None else UUID(str(sample_id)),
+            "well": well,
+            "payload": payload,
+            "user": user.id,
+        },
+    )
+    db.commit()
+    return row_id
+
+
+def test_an_entry_field_on_the_same_run_is_read_and_not_written(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    name = f"OD-{uuid4().hex[:8]}"
+    _activated(client, auth_headers, ids, _copy_of(_binding("experiment_sample_data", name)))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    field = _field(db_session, test_admin_user, name)
+    entry = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
+    cell = _cell(db_session, test_admin_user, entry, field, sample_id, "0.050")
+    before = db_session.execute(
+        text("SELECT value_text, modified_at FROM entry_field_values WHERE id = :id"),
+        {"id": cell.id},
+    ).one()
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["result_entry"]["calculated_result"] == "0.050"
+    assert body["result_entry"]["reported_result"] == "0.050"
+    source = body["attempt"]["inputs_read"][0]
+    assert source["record_id"] == str(cell.id)
+    assert source["field"] == name
+    assert source["value"] == "0.050"
+    assert source["lims_run_id"] == run_id
+    after = db_session.execute(
+        text("SELECT value_text, modified_at FROM entry_field_values WHERE id = :id"),
+        {"id": cell.id},
+    ).one()
+    assert after == before
+    assert r_stub.health_reads == 0
+
+
+def test_a_second_matching_entry_is_reference_ambiguous(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    name = f"OD-{uuid4().hex[:8]}"
+    _activated(client, auth_headers, ids, _copy_of(_binding("experiment_sample_data", name)))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    field = _field(db_session, test_admin_user, name)
+    first = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
+    _cell(db_session, test_admin_user, first, field, sample_id, "0.050")
+    second = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
+    _cell(db_session, test_admin_user, second, field, sample_id, "0.060")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    attempt = r.json()["attempt"]
+    assert attempt["stop_code"] == "reference_ambiguous"
+    assert attempt["summary_code"] == "reference_ambiguous"
+    assert "run_failed" not in (attempt["stop_code"], attempt["summary_code"])
+    assert "2 values" in attempt["stop_detail"]
+    assert name in attempt["stop_detail"]
+    assert r.json()["result_entry"]["calculated_result"] is None
+    assert attempt["inputs_read"] == []
+
+
+def test_an_entry_on_another_run_or_only_an_experiment_is_reference_missing(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    name = f"OD-{uuid4().hex[:8]}"
+    _activated(client, auth_headers, ids, _copy_of(_binding("experiment_sample_data", name)))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    other = _started_run(client, auth_headers, ids, template_id, sample_id)
+    field = _field(db_session, test_admin_user, name)
+    other_entry = _entry(db_session, test_admin_user, other, "experiment_sample_data")
+    cell = _cell(db_session, test_admin_user, other_entry, field, sample_id, "0.050")
+    experiment = Experiment(
+        name=f"S10 {uuid4().hex[:8]}",
+        created_by=test_admin_user.id,
+        modified_by=test_admin_user.id,
+    )
+    db_session.add(experiment)
+    db_session.flush()
+    only_experiment = Entry(
+        experiment_id=experiment.id,
+        entry_type="experiment_sample_data",
+        name=f"Experiment only {uuid4().hex[:6]}",
+        created_by=test_admin_user.id,
+        modified_by=test_admin_user.id,
+    )
+    db_session.add(only_experiment)
+    db_session.flush()
+    db_session.add(
+        EntryFieldValue(
+            entry_id=only_experiment.id,
+            field_definition_id=field.id,
+            sample_id=UUID(sample_id),
+            value_text="8.888",
+            created_by=test_admin_user.id,
+        )
+    )
+    db_session.add(
+        ExperimentDetail(
+            experiment_id=experiment.id,
+            detail_type="note",
+            content={name: "9.999"},
+            created_by=test_admin_user.id,
+        )
+    )
+    db_session.commit()
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_missing"
+    assert r.json()["result_entry"]["calculated_result"] is None
+    assert str(cell.id) not in r.text
+    assert "8.888" not in r.text
+    assert "9.999" not in r.text
+    assert "0.050" not in r.text
+
+
+def test_a_supplied_run_id_that_is_not_the_tests_run_returns_no_id_and_no_value(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": "0.050"}')
+    wrong = client.post(
+        f"/v1/lims-runs/{run_id}/result-entries/{rows['lead_id']['id']}/calculate",
+        headers={**auth_headers, "X-Lims-Run-Id": str(uuid4())},
+    )
+    assert wrong.status_code == 200, wrong.text
+    attempt = wrong.json()["attempt"]
+    assert attempt["stop_code"] == "reference_missing"
+    assert attempt["inputs_read"] == []
+    assert "different LIMS run" in attempt["stop_detail"]
+    assert wrong.json()["result_entry"]["calculated_result"] is None
+    assert "0.050" not in wrong.text
+
+    same = client.post(
+        f"/v1/lims-runs/{run_id}/result-entries/{rows['lead_id']['id']}/calculate",
+        headers={**auth_headers, "X-Lims-Run-Id": run_id},
+    )
+    assert same.status_code == 400
+    assert same.json()["detail"]["code"] == "already_calculated"
+
+
+def test_a_header_that_names_the_tests_run_still_reads_the_value(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": "0.050"}')
+    r = client.post(
+        f"/v1/lims-runs/{run_id}/result-entries/{rows['lead_id']['id']}/calculate",
+        headers={**auth_headers, "X-Lims-Run-Id": run_id},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.050"
+
+
+def test_row_data_keeps_a_decimal_string_and_does_not_read_a_nested_key(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    row_id = _insert_row_data(
+        db_session, test_admin_user, run_id, sample_id, '{"od": "0.050", "nested": {"raw": "7.777"}}'
+    )
+    before = db_session.execute(
+        text("SELECT row_data::text, modified_at FROM lims_run_data WHERE id = :id"), {"id": row_id}
+    ).one()
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["result_entry"]["calculated_result"] == "0.050"
+    assert r.json()["attempt"]["inputs_read"][0]["record_id"] == str(row_id)
+    after = db_session.execute(
+        text("SELECT row_data::text, modified_at FROM lims_run_data WHERE id = :id"), {"id": row_id}
+    ).one()
+    assert after == before
+    assert "7.777" not in r.text
+
+
+def test_a_json_number_is_the_stored_decimal_text(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": 1.25}')
+    stored = db_session.execute(
+        text("SELECT row_data ->> 'od' FROM lims_run_data WHERE lims_run_id = :run"),
+        {"run": UUID(run_id)},
+    ).scalar_one()
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["result_entry"]["calculated_result"] == stored == "1.25"
+
+
+def test_a_row_data_value_that_is_not_a_decimal_is_reference_missing_and_not_zero(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    payloads = ['{"od": "N/A"}', '{"od": ""}', '{"od": null}', '{"od": true}', '{"od": {}}', '{"od": []}']
+    for payload in payloads:
+        run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+        _insert_row_data(db_session, test_admin_user, run_id, sample_id, payload)
+        r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+        assert r.json()["attempt"]["stop_code"] == "reference_missing", payload
+        assert r.json()["result_entry"]["calculated_result"] is None
+        assert r.json()["result_entry"]["reported_result"] is None
+        assert r.json()["attempt"]["inputs_read"] == []
+
+
+def test_a_dotted_path_into_row_data_is_not_read(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od.raw")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": {"raw": "0.050"}}')
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_missing"
+    assert "dotted path" in r.json()["attempt"]["stop_detail"]
+    assert "0.050" not in r.text
+
+
+def test_two_rows_for_one_well_are_reference_ambiguous(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": "0.050"}', well="A1")
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": "0.060"}', well="A1")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["attempt"]["stop_code"] == "reference_ambiguous"
+    assert "2 values" in r.json()["attempt"]["stop_detail"]
+    assert r.json()["result_entry"]["calculated_result"] is None
+
+
+def test_a_row_without_the_samples_project_is_not_read(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, None, '{"od": "9.001"}')
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": "0.050"}', well="B2")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["result_entry"]["calculated_result"] == "0.050"
+    assert "9.001" not in r.text
+
+
+def test_a_json_number_keeps_a_trailing_zero(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    """A JSON number is the stored token text. Postgres jsonb keeps 0.050 as 0.050."""
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _copy_of(_binding("lims_run_data", "od")))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    _insert_row_data(db_session, test_admin_user, run_id, sample_id, '{"od": 0.050}')
+    stored = db_session.execute(
+        text("SELECT row_data ->> 'od' FROM lims_run_data WHERE lims_run_id = :run"),
+        {"run": UUID(run_id)},
+    ).scalar_one()
+    assert stored == "0.050"
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.json()["result_entry"]["calculated_result"] == "0.050"
+
+
+def test_experiment_data_on_the_samples_row_is_read(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    name = f"OD-{uuid4().hex[:8]}"
+    _activated(client, auth_headers, ids, _copy_of(_binding("experiment_data", name)))
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    field = _field(db_session, test_admin_user, name)
+    entry = _entry(db_session, test_admin_user, run_id, "experiment_data")
+    _cell(db_session, test_admin_user, entry, field, sample_id, "0.050")
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.050"
+
+
+def test_a_match_field_names_the_sample(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    ids = analysis_and_analyte
+    value_name = f"OD-{uuid4().hex[:8]}"
+    match_name = f"Sample-{uuid4().hex[:8]}"
+    sample = db_session.get(Sample, UUID(sample_id))
+    _activated(
+        client,
+        auth_headers,
+        ids,
+        _copy_of(_binding("experiment_sample_data", value_name, match_field=match_name)),
+    )
+    run_id, rows = _started(client, auth_headers, ids, template_id, sample_id)
+    value_field = _field(db_session, test_admin_user, value_name)
+    match_field = _field(db_session, test_admin_user, match_name)
+    entry = _entry(db_session, test_admin_user, run_id, "experiment_sample_data")
+    _cell(db_session, test_admin_user, entry, value_field, sample_id, "0.050")
+    db_session.add(EntryFieldDefinition(entry_id=entry.id, field_definition_id=match_field.id, sort_order=1))
+    db_session.add(
+        EntryFieldValue(
+            entry_id=entry.id,
+            field_definition_id=match_field.id,
+            sample_id=UUID(sample_id),
+            value_text=sample.name,
+            created_by=test_admin_user.id,
+        )
+    )
+    db_session.commit()
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["result_entry"]["calculated_result"] == "0.050"

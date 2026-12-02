@@ -398,7 +398,7 @@ def test_a_published_run_is_not_calculated(client, auth_headers, analysis_and_an
     assert _counts(db_session) == before
 
 
-def test_a_run_field_s9_cannot_read_is_refused_before_the_call(
+def test_a_run_field_that_is_not_on_the_run_stops_reference_missing(
     client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub
 ):
     ids = analysis_and_analyte
@@ -408,10 +408,12 @@ def test_a_run_field_s9_cannot_read_is_refused_before_the_call(
     )
     _activated(client, auth_headers, ids, other)
     run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "0.026"})
-    before = _counts(db_session)
     r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
-    _refused_nothing_written(r, "binding_not_readable", db_session, before, rows["lead_id"]["id"])
-    assert r.json()["detail"]["stage"] == "copy"
+    assert r.status_code == 200, r.text
+    attempt = r.json()["attempt"]
+    assert attempt["stop_code"] == "reference_missing"
+    assert r.json()["result_entry"]["calculated_result"] is None
+    assert attempt["inputs_read"] == []
     assert r_stub.health_reads == 0
 
 
@@ -602,7 +604,7 @@ def test_test_cases_check_stops_and_flags(client, auth_headers, analysis_and_ana
         "knocked": "passed",
         "ok": "passed",
     }
-    assert body["live_refusal"]["code"] == "binding_not_readable"
+    assert body["live_refusal"] is None
 
 
 def test_all_test_cases_passing_reaches_all_passed(client, auth_headers, analysis_and_analyte, r_stub):

@@ -23,8 +23,11 @@ call names a row). Three steps, so no transaction is open while R runs:
 
 S9 reads the row's own raw value (``run_field`` on the experiment sample data
 entry, field ``raw_result``, no match field) and a reference to another
-analyte's row on the same Test. Any other run field is refused with
-``binding_not_readable``. Nothing here writes ``results``.
+analyte's row on the same Test. S10 reads other run fields and
+``lims_run_data.row_data`` from that same run (CALC-REQ-50, 52). The run id
+is the Test's. A supplied run id that is not the Test's stops
+``reference_missing`` and returns no id and no value. Nothing here writes
+``results``.
 """
 from __future__ import annotations
 
@@ -47,6 +50,12 @@ from app.services.calculation_config_service import (
     _collect_saved_formulas,
     _collect_unit_ids,
     _load_saved_formulas,
+)
+from app.services.calculation_same_run import (
+    RunReads,
+    load_run_reads,
+    read_run_field,
+    scope_stop,
 )
 from app.services.calculation_runner import (
     InputRead,
@@ -177,6 +186,12 @@ class _Snapshot:
     config_state: Optional[str]
     analysis_version: int
     references: Tuple[Tuple[str, Tuple[_ReferenceRow, ...]], ...]
+    sample_id: Optional[UUID]
+    sample_name: Optional[str]
+    project_id: Optional[UUID]
+    derived_run_id: UUID
+    scope_stop: Optional[str]
+    run_reads: RunReads
 
 
 def _reference_ids(plan: Plan) -> List[str]:
@@ -213,9 +228,19 @@ def _read_references(db: Session, row: ResultEntry, analyte_ids: Sequence[str]) 
     return found
 
 
-def _snapshot(db: Session, row: ResultEntry, rule: AnalysisAnalyte, plan_refs: Sequence[str]) -> _Snapshot:
+def _snapshot(
+    db: Session,
+    row: ResultEntry,
+    rule: AnalysisAnalyte,
+    plan_refs: Sequence[str],
+    path_run_id: UUID,
+    supplied_run_id: Optional[str] = None,
+    run_reads: Optional[RunReads] = None,
+) -> _Snapshot:
     version = db.execute(select(Analysis.version).where(Analysis.id == rule.analysis_id)).scalar_one()
     references = _read_references(db, row, plan_refs)
+    sample = row.test.sample
+    derived = row.test.lims_run_id
     return _Snapshot(
         raw_result=row.raw_result,
         raw_units=row.raw_units,
@@ -225,6 +250,12 @@ def _snapshot(db: Session, row: ResultEntry, rule: AnalysisAnalyte, plan_refs: S
         config_state=rule.calculation_config_state,
         analysis_version=int(version),
         references=tuple(sorted(references.items())),
+        sample_id=None if sample is None else sample.id,
+        sample_name=None if sample is None else sample.name,
+        project_id=None if sample is None else sample.project_id,
+        derived_run_id=derived,
+        scope_stop=scope_stop(derived, path_run_id, supplied_run_id),
+        run_reads=load_run_reads(db, derived) if run_reads is None else run_reads,
     )
 
 
@@ -264,7 +295,18 @@ class RowReader:
         self._computed = computed or {}
 
     def read(self, binding: Mapping[str, Any]) -> InputRead:
+        if self._snapshot.scope_stop:
+            raise ReadStop(REFERENCE_MISSING, self._snapshot.scope_stop)
         if binding.get("kind") == BINDING_RUN_FIELD:
+            if not _own_raw(binding):
+                return read_run_field(
+                    binding,
+                    self._snapshot.run_reads,
+                    self._snapshot.sample_id,
+                    self._snapshot.sample_name,
+                    self._snapshot.project_id,
+                    self._snapshot.derived_run_id,
+                )
             value = self._snapshot.raw_result
             return InputRead(
                 value,
@@ -328,25 +370,25 @@ class RowReader:
         )
 
 
+def _own_raw(binding: Mapping[str, Any]) -> bool:
+    """The row's own raw value: experiment sample data, ``raw_result``, no match field."""
+    return (
+        binding.get("kind") == BINDING_RUN_FIELD
+        and binding.get("entry_type") == RESULTS_ENTRY_TYPE
+        and binding.get("field_name") == RAW_FIELD
+        and binding.get("match_field") is None
+    )
+
+
 def check_bindings(plan: Plan, raw_units: Optional[str], pairing_unit: Optional[str]) -> None:
-    """Refuse what S9 cannot read, before any call is accepted."""
+    """Refuse a raw-unit clash on the row's own raw value, before any call is accepted.
+
+    Other run fields are read from the same LIMS run (S10). A missing one is a
+    stage stop, not a refusal.
+    """
     for stage, input_name, binding in plan.bindings():
-        if binding.get("kind") != BINDING_RUN_FIELD:
+        if not _own_raw(binding):
             continue
-        if (
-            binding.get("entry_type") != RESULTS_ENTRY_TYPE
-            or binding.get("field_name") != RAW_FIELD
-            or binding.get("match_field") is not None
-        ):
-            raise refuse_plan(
-                PlanRefused(
-                    "binding_not_readable",
-                    f"Stage {stage.id}: input {input_name} reads field {binding.get('field_name')!r} of the "
-                    f"{binding.get('entry_type')} entry. A LIMS-run calculation reads the row's own "
-                    f"{RAW_FIELD} here; other run fields are read in a later slice.",
-                    stage.id,
-                )
-            )
         converts = stage.function is not None and stage.function.name == "convert_units" and input_name == "value"
         if raw_units is not None and not converts and raw_units != pairing_unit:
             analysis_unit = pairing_unit if pairing_unit else "no unit"
@@ -458,6 +500,7 @@ class _Prepared:
     configuration_version: int
     names: Dict[str, str]
     refs: List[str]
+    supplied_run_id: Optional[str] = None
 
 
 def _analyte_names(db: Session, analyte_ids: Sequence[Any]) -> Dict[str, str]:
@@ -474,14 +517,19 @@ def _analyte_names(db: Session, analyte_ids: Sequence[Any]) -> Dict[str, str]:
 
 
 def _prepare_row(
-    db: Session, run: LimsRun, row: ResultEntry, rule: AnalysisAnalyte
+    db: Session,
+    run: LimsRun,
+    row: ResultEntry,
+    rule: AnalysisAnalyte,
+    supplied_run_id: Optional[str] = None,
+    run_reads: Optional[RunReads] = None,
 ) -> _Prepared:
     plan = load_plan(db, rule)
     pairing = pairing_unit_name(db, rule)
     check_bindings(plan, row.raw_units, pairing)
     refs = _reference_ids(plan)
     names = _analyte_names(db, [row.analyte_id, *refs])
-    snapshot = _snapshot(db, row, rule, refs)
+    snapshot = _snapshot(db, row, rule, refs, run.id, supplied_run_id, run_reads)
     unit_ids = _collect_unit_ids(rule.calculation_config)
     unit_names = unit_names_for(db, unit_ids)
     return _Prepared(
@@ -503,6 +551,7 @@ def _prepare_row(
         configuration_version=int(rule.calculation_config_version or 0),
         names=names,
         refs=refs,
+        supplied_run_id=supplied_run_id,
     )
 
 
@@ -558,6 +607,27 @@ def _compute_and_write(
             pairing_unit=item.pairing,
             unit_names=item.unit_names,
         )
+        if item.snapshot.scope_stop:
+            stage_id = item.plan.stages[0].id if item.plan.stages else None
+            outcome = RunOutcome(
+                status="stopped",
+                run_summary="stopped",
+                summary_check=stage_id,
+                summary_code=REFERENCE_MISSING,
+                calculated=None,
+                reported=None,
+                stop_code=REFERENCE_MISSING,
+                stop_stage=stage_id,
+                stop_detail=item.snapshot.scope_stop,
+            )
+            computed[item.row_id] = _Computed(
+                attempt_id=item.attempt_id,
+                calculated=None,
+                reported=None,
+                stopped=True,
+            )
+            outcomes.append((item, outcome))
+            continue
         try:
             outcome = run_plan(item.plan, ctx)
         except CalculationCallRefused as exc:
@@ -585,7 +655,10 @@ def _compute_and_write(
             )
         ).scalar_one()
         db.refresh(fresh_rule)
-        if _snapshot(db, locked, fresh_rule, item.refs) != item.snapshot:
+        if (
+            _snapshot(db, locked, fresh_rule, item.refs, item.run_id, item.supplied_run_id)
+            != item.snapshot
+        ):
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -644,18 +717,25 @@ def _compute_and_write(
 
 
 def calculate_row(
-    db: Session, user: User, run_id: UUID, row_id: UUID, r_client: Any
+    db: Session,
+    user: User,
+    run_id: UUID,
+    row_id: UUID,
+    r_client: Any,
+    supplied_run_id: Optional[str] = None,
 ) -> Tuple[CalculationAttempt, ResultEntry]:
     """Run the active configuration on one row. See the module docstring."""
     service = ResultEntryService(db, user.id)
     row = service.get_row(run_id, row_id)
     run = _check_row(db, service, row)
     rule = _active_rule(db, run.analysis_id, row.analyte_id)
-    prepared = _prepare_row(db, run, row, rule)
+    prepared = _prepare_row(db, run, row, rule, supplied_run_id)
     return _compute_and_write(db, user, r_client, [prepared])[0]
 
 
-def calculate_run(db: Session, user: User, run_id: UUID, r_client: Any) -> Dict[str, Any]:
+def calculate_run(
+    db: Session, user: User, run_id: UUID, r_client: Any, supplied_run_id: Optional[str] = None
+) -> Dict[str, Any]:
     """Compute every eligible row of the run, then write them in one transaction.
 
     A row with no active configuration, a knocked-out row, and a row that
@@ -696,6 +776,7 @@ def calculate_run(db: Session, user: User, run_id: UUID, r_client: Any) -> Dict[
     }
     prepared: List[_Prepared] = []
     skipped: List[Dict[str, Any]] = []
+    shared_reads = load_run_reads(db, run_id)
     for row in _run_rows(db, run_id):
         if row.knocked_out:
             skipped.append({"result_entry_id": row.id, "reason": "row_knocked_out"})
@@ -708,7 +789,8 @@ def calculate_run(db: Session, user: User, run_id: UUID, r_client: Any) -> Dict[
             skipped.append({"result_entry_id": row.id, "reason": "already_calculated"})
             continue
         try:
-            prepared.append(_prepare_row(db, run, row, rule))
+            reads = shared_reads if row.test.lims_run_id == run_id else None
+            prepared.append(_prepare_row(db, run, row, rule, supplied_run_id, reads))
         except HTTPException as exc:
             raise _abort(exc, row.id) from exc
 

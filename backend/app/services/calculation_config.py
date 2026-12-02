@@ -79,7 +79,7 @@ BINDING_REFERENCE = "reference"
 BINDING_DIRECT = "direct"
 BINDING_KINDS = (BINDING_RUN_FIELD, BINDING_STAGE_OUTPUT, BINDING_REFERENCE, BINDING_DIRECT)
 
-ENTRY_TYPES = ("experiment_data", "experiment_sample_data")
+ENTRY_TYPES = ("experiment_data", "experiment_sample_data", "lims_run_data")
 REFERENCE_VALUES = ("calculated", "reported")
 
 STATE_DRAFT = "draft"
@@ -454,7 +454,7 @@ def _parse_binding(
         if obj.get("entry_type") not in ENTRY_TYPES:
             raise ConfigRefusal(
                 "binding_invalid",
-                f"{where}: entry_type must be experiment_data or experiment_sample_data.",
+                f"{where}: entry_type must be experiment_data, experiment_sample_data, or lims_run_data.",
                 stage,
             )
         binding: dict[str, Any] = {

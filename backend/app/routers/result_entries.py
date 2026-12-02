@@ -6,10 +6,10 @@ POST ``.../calculate`` runs the active configuration on one row and records
 the calculation attempt (S9). POST ``/{run_id}/calculate`` does that for every
 eligible row of the run, in one write. Both are paths that write calculated.
 """
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.rbac import require_result_enter, require_result_read, validate_client_access
@@ -112,6 +112,7 @@ def calculate_run(
     current_user: User = Depends(require_result_enter),
     db: Session = Depends(get_db),
     r_client: Any = Depends(attempts.calculation_r_client),
+    supplied_run_id: Optional[str] = Header(default=None, alias="X-Lims-Run-Id"),
 ) -> Dict[str, Any]:
     """Calculate every eligible row of this run, then write them together.
 
@@ -122,7 +123,7 @@ def calculate_run(
     409 when an input changed while the run was calculated.
     """
     _get_run(db, run_id)
-    return attempts.calculate_run(db, current_user, run_id, r_client)
+    return attempts.calculate_run(db, current_user, run_id, r_client, supplied_run_id)
 
 
 @router.post("/{run_id}/result-entries/{row_id}/calculate")
@@ -132,6 +133,7 @@ def calculate_result_entry(
     current_user: User = Depends(require_result_enter),
     db: Session = Depends(get_db),
     r_client: Any = Depends(attempts.calculation_r_client),
+    supplied_run_id: Optional[str] = Header(default=None, alias="X-Lims-Run-Id"),
 ) -> Dict[str, Any]:
     """Run the active configuration on this row and record the attempt.
 
@@ -144,7 +146,7 @@ def calculate_result_entry(
     _get_run(db, run_id)
     row = ResultEntryService(db, current_user.id).get_row(run_id, row_id)
     validate_client_access(current_user, row.test.sample.project.client_id)
-    attempt, row = attempts.calculate_row(db, current_user, run_id, row_id, r_client)
+    attempt, row = attempts.calculate_row(db, current_user, run_id, row_id, r_client, supplied_run_id)
     return {
         "attempt": attempts.attempt_response(attempt),
         "result_entry": result_entry_read(row).model_dump(),
