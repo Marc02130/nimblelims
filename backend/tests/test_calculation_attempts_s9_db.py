@@ -24,7 +24,7 @@ from tests.test_calculation_result_entry_s6_db import (
     _world,
 )
 
-HEAD = "0127_calculation_attempts"
+HEAD = "0128_calculation_run_no_r_lock"
 PREVIOUS = "0126_calculation_activation"
 LOCK = "a" * 64
 DIGEST = "sha256:" + "b" * 64
@@ -125,6 +125,15 @@ def _other_client_user(conn) -> Dict[str, uuid.UUID]:
 def test_0127_schema_shape(migrated_engine):
     with migrated_engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
+        nullable = dict(
+            conn.execute(
+                text(
+                    "SELECT column_name, is_nullable FROM information_schema.columns "
+                    "WHERE table_name = 'calculation_attempts' AND column_name IN ('lock_hash', 'built_image_digest')"
+                )
+            ).all()
+        )
+        assert nullable == {"lock_hash": "YES", "built_image_digest": "YES"}
         columns = set(
             conn.execute(
                 text(
@@ -298,6 +307,7 @@ def test_the_stop_and_summary_rules_are_checked_by_the_database(migrated_engine)
         try:
             ids, row_id = _row(conn)
             with _as_app(conn, ids):
+                _allowed(conn, INSERT_ATTEMPT, _attempt(ids, row_id, lock=None, digest=None))
                 _allowed(conn, INSERT_ATTEMPT, _stopped(ids, row_id))
                 _allowed(
                     conn,
@@ -320,6 +330,7 @@ def test_the_stop_and_summary_rules_are_checked_by_the_database(migrated_engine)
                     (_stopped(ids, row_id, stop_code=None, formula_error="#REF!"), "ck_calculation_attempts_formula_error"),
                     (_attempt(ids, row_id, lock="A" * 64), "ck_calculation_attempts_hashes"),
                     (_attempt(ids, row_id, digest="sha256:short"), "ck_calculation_attempts_hashes"),
+                    (_attempt(ids, row_id, digest=None), "ck_calculation_attempts_hashes"),
                 )
                 for params, code in cases:
                     _refused(conn, INSERT_ATTEMPT, params, code)
@@ -576,7 +587,7 @@ def test_calculate_row_runs_as_the_app_role_against_the_real_guards(migrated_eng
                 admin = session.get(User, ids["admin"])
                 stub = StubClient()
                 attempt, row = calculate_row(session, admin, ids["run"], row_id, stub)
-                assert stub.health_reads >= 1
+                assert stub.health_reads == 0
                 assert (row.calculated_result, row.reported_result) == ("0.026", "0.026")
                 assert row.calculation_attempt_id == attempt.id
                 stored_attempt = conn.execute(
@@ -587,8 +598,8 @@ def test_calculate_row_runs_as_the_app_role_against_the_real_guards(migrated_eng
                     {"id": attempt.id},
                 ).one()
                 assert stored_attempt[0:3] == ("completed", "pass", ids["admin"])
-                assert stored_attempt[3] == stub.health["lock_hash"]
-                assert stored_attempt[4] == stub.health["R_IMAGE_DIGEST"]
+                assert stored_attempt[3] is None
+                assert stored_attempt[4] is None
                 assert stored_attempt[5] >= 1
                 flag = conn.execute(text("SELECT current_setting('lims.calculation_write', true)")).scalar()
                 assert flag in (None, "", "off"), "the calculation flag is turned off again"

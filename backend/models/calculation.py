@@ -125,7 +125,7 @@ class CalculationTestCaseResult(Base):
         ForeignKey("calculation_test_cases.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    lock_hash = Column(String(64), nullable=False)
+    lock_hash = Column(String(64), nullable=True)
     passed = Column(Boolean, nullable=False)
     outcome = Column(JSONB(none_as_null=True), nullable=True)
     built_image_digest = Column(String(71), nullable=True)
@@ -160,8 +160,8 @@ class CalculationAttempt(Base):
     The provenance lives here and is linked from the row
     (``result_entries.calculation_attempt_id``); it is not copied onto row
     columns. ``status`` is ``completed`` or ``stopped``. A stop has a
-    ``stop_code`` (a stage stop, CALC-REQ-25) or the Excel text of a
-    lab-written formula error (``formula_error``), never both, and clears
+    ``stop_code`` (a stage stop, CALC-REQ-25, including ``formula_error`` for a
+    lab-written formula) and a readable ``stop_detail``. It clears
     calculated and reported. ``run_summary`` is ``pass``, ``fail``, or
     ``stopped`` with the check that produced it (CALC-REQ-21). The database
     refuses an update, a delete, an actor that is not the signed-in user, and
@@ -192,8 +192,8 @@ class CalculationAttempt(Base):
     run_summary = Column(String(16), nullable=False)
     summary_check = Column(String(40), nullable=True)
     summary_code = Column(String(64), nullable=True)
-    lock_hash = Column(String(64), nullable=False)
-    built_image_digest = Column(String(71), nullable=False)
+    lock_hash = Column(String(64), nullable=True)
+    built_image_digest = Column(String(71), nullable=True)
     configuration_name = Column(String(100), nullable=False)
     configuration_version = Column(Integer, nullable=False)
     analysis_version = Column(Integer, nullable=False)

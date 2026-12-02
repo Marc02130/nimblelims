@@ -3,7 +3,8 @@
 GET lists the rows of the run's ``Results`` entry. PATCH lets a user type raw
 (and raw units) or overwrite reported. calculated_result is never accepted.
 POST ``.../calculate`` runs the active configuration on one row and records
-the calculation attempt (S9); it is the only path that writes calculated.
+the calculation attempt (S9). POST ``/{run_id}/calculate`` does that for every
+eligible row of the run, in one write. Both are paths that write calculated.
 """
 from typing import Any, Dict, List
 from uuid import UUID
@@ -103,6 +104,25 @@ def update_result_entry(
     db.commit()
     db.refresh(row)
     return result_entry_read(row)
+
+
+@router.post("/{run_id}/calculate")
+def calculate_run(
+    run_id: UUID,
+    current_user: User = Depends(require_result_enter),
+    db: Session = Depends(get_db),
+    r_client: Any = Depends(attempts.calculation_r_client),
+) -> Dict[str, Any]:
+    """Calculate every eligible row of this run, then write them together.
+
+    One ``/health`` check, and only when a row's configuration calls R. A run
+    with no R stage never calls R. 200 with what was written and what was
+    skipped, including a row whose calculation stopped. 400 when a row is
+    refused or R refuses for a reason other than a timeout: nothing is written.
+    409 when an input changed while the run was calculated.
+    """
+    _get_run(db, run_id)
+    return attempts.calculate_run(db, current_user, run_id, r_client)
 
 
 @router.post("/{run_id}/result-entries/{row_id}/calculate")

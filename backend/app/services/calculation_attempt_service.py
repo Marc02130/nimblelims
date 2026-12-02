@@ -5,18 +5,21 @@ CALC-REQ-30 (provenance), 49 (the calculation write), 4a (timeouts recorded),
 an analyte). OQ-CALC-25 Spec default: provenance lives on the attempt row and
 the result-entry row links to it.
 
-Three steps, so no transaction is open while R runs:
+A calculation run is every eligible row of one LIMS run (one row, when the
+call names a row). Three steps, so no transaction is open while R runs:
 
-1. Read the row, its run, the active configuration, the units, the saved
+1. Read the rows, the run, the active configurations, the units, the saved
    formulas, and the referenced rows on the same Test. Any refusal here is
    HTTP 400 and writes nothing. Then the transaction is released.
-2. Read ``/health`` and accept or refuse the call (CALC-REQ-4, 4a). A refusal
-   is HTTP 400 and writes nothing. Once accepted, the stage runner runs. An R
-   refusal that is not a timeout is also HTTP 400 and writes nothing; a
-   timeout is a stage stop.
-3. Lock the row, check that nothing read in step 1 changed (HTTP 409 when it
-   did), insert the attempt, and write calculated, reported, and the link on
-   the calculation path. A stop writes both values empty.
+2. When at least one row's configuration calls an R route, read ``/health``
+   once and accept or refuse the run (CALC-REQ-4, 4a). A run whose
+   configurations call no R route never calls R. A refusal is HTTP 400 and
+   writes nothing. Once accepted, every row is computed. Nothing is written
+   yet. An R refusal that is not a timeout aborts the run: HTTP 400, and no
+   row of the run is written. A timeout is a stage stop on that row.
+3. Lock the rows, check that nothing read in step 1 changed (HTTP 409 when it
+   did; nothing is written), then insert every attempt and write calculated,
+   reported, and the link in one transaction. A stop writes both values empty.
 
 S9 reads the row's own raw value (``run_field`` on the experiment sample data
 entry, field ``raw_result``, no match field) and a reference to another
@@ -55,6 +58,7 @@ from app.services.calculation_runner import (
     RunOutcome,
     prepare_plan,
     run_plan,
+    uses_r,
 )
 from app.services.calculation_runtime import CalculationCallRefused, begin_calculation_call
 from app.services.r_calculator_client import RCalculatorClient
@@ -64,7 +68,7 @@ from app.services.result_entry_service import (
     calculation_write,
     refuse,
 )
-from models.analysis import Analysis, AnalysisAnalyte
+from models.analysis import Analyte, Analysis, AnalysisAnalyte
 from models.calculation import CalculationAttempt
 from models.entry import ResultEntry
 from models.flexible_experiment import LimsRun, LimsRunStatus
@@ -83,13 +87,24 @@ def calculation_r_client() -> RCalculatorClient:
 
 
 def gate(r_client: Any) -> Tuple[str, str]:
-    """Accept or refuse the call. Returns the lock hash and built image digest."""
+    """Accept or refuse one R call. Returns the lock hash and built image digest."""
     try:
         health = r_client.fetch_health_body()
         lock = begin_calculation_call(health)
     except CalculationCallRefused as exc:
         raise refuse_call(exc) from exc
     return lock.lock_hash, str(health["R_IMAGE_DIGEST"])
+
+
+def accept_call(r_client: Any, needs_r: bool) -> Tuple[Optional[str], Optional[str]]:
+    """One gate at the start of a run, and only when a row calls R.
+
+    A run with no R stage does not touch the R client. The lock hash and the
+    built image digest are then empty: there is no calculator lock to record.
+    """
+    if not needs_r:
+        return None, None
+    return gate(r_client)
 
 
 def refuse_call(exc: CalculationCallRefused) -> HTTPException:
@@ -213,15 +228,40 @@ def _snapshot(db: Session, row: ResultEntry, rule: AnalysisAnalyte, plan_refs: S
     )
 
 
-class RowReader:
-    """Reads the row's own raw value and same-Test references from a snapshot."""
+@dataclass(frozen=True)
+class _Computed:
+    """A row computed in this run and not yet written. Later rows can read it."""
 
-    def __init__(self, row: ResultEntry, snapshot: _Snapshot) -> None:
-        self._row_id = row.id
-        self._entry_id = row.entry_id
-        self._test_id = row.test_id
+    attempt_id: UUID
+    calculated: Optional[str]
+    reported: Optional[str]
+    stopped: bool
+
+
+class RowReader:
+    """Reads the row's own raw value and same-Test references from a snapshot.
+
+    ``computed`` holds rows this run has already calculated. Their values are
+    not in the database yet, because the run writes only after every row is
+    computed.
+    """
+
+    def __init__(
+        self,
+        row_id: UUID,
+        entry_id: UUID,
+        test_id: UUID,
+        snapshot: _Snapshot,
+        names: Optional[Mapping[str, str]] = None,
+        computed: Optional[Mapping[UUID, _Computed]] = None,
+    ) -> None:
+        self._row_id = row_id
+        self._entry_id = entry_id
+        self._test_id = test_id
         self._snapshot = snapshot
         self._references = dict(snapshot.references)
+        self._names = dict(names or {})
+        self._computed = computed or {}
 
     def read(self, binding: Mapping[str, Any]) -> InputRead:
         if binding.get("kind") == BINDING_RUN_FIELD:
@@ -242,14 +282,15 @@ class RowReader:
             )
         analyte_id = str(binding.get("analyte_id"))
         column = str(binding.get("value"))
-        rows = self._references.get(analyte_id, ())
+        rows = tuple(self._seen(ref) for ref in self._references.get(analyte_id, ()))
         if not rows:
             raise ReadStop(REFERENCE_MISSING, f"analyte {analyte_id} has no row on this Test")
         if len(rows) > 1:
+            name = self._names.get(analyte_id, analyte_id)
             raise ReadStop(
                 REFERENCE_AMBIGUOUS,
-                f"analyte {analyte_id} has {len(rows)} replicate rows on this Test; "
-                "which one a reference reads is not decided (OQ-CALC-40)",
+                f"{name} has {len(rows)} rows on this Test. A reference can be read only when "
+                "the Test has exactly one row for that analyte.",
             )
         ref = rows[0]
         value = ref.calculated if column == "calculated" else ref.reported
@@ -271,6 +312,20 @@ class RowReader:
         if value is None:
             raise ReadStop(REFERENCE_MISSING, f"analyte {analyte_id} has no {column} value on this Test")
         return InputRead(value, sources=(source,))
+
+    def _seen(self, ref: _ReferenceRow) -> _ReferenceRow:
+        computed = self._computed.get(ref.id)
+        if computed is None:
+            return ref
+        return _ReferenceRow(
+            id=ref.id,
+            replicate=ref.replicate,
+            calculated=computed.calculated,
+            reported=computed.reported,
+            knocked_out=ref.knocked_out,
+            attempt_id=computed.attempt_id,
+            attempt_stopped=computed.stopped,
+        )
 
 
 def check_bindings(plan: Plan, raw_units: Optional[str], pairing_unit: Optional[str]) -> None:
@@ -294,12 +349,12 @@ def check_bindings(plan: Plan, raw_units: Optional[str], pairing_unit: Optional[
             )
         converts = stage.function is not None and stage.function.name == "convert_units" and input_name == "value"
         if raw_units is not None and not converts and raw_units != pairing_unit:
+            analysis_unit = pairing_unit if pairing_unit else "no unit"
             raise refuse_plan(
                 PlanRefused(
                     "raw_units_differ",
-                    f"Stage {stage.id}: the raw units {raw_units!r} are not the pairing unit "
-                    f"{pairing_unit!r}, and this stage does not convert. What a calculation does "
-                    "when the file units differ from the pairing unit is open (OQ-CALC-39).",
+                    f"The raw value is in {raw_units}, and the analyte's unit on the analysis is "
+                    f"{analysis_unit}. Those units differ. Add a convert_units stage that reads this raw value.",
                     stage.id,
                 )
             )
@@ -381,6 +436,213 @@ def _check_row(db: Session, service: ResultEntryService, row: ResultEntry) -> Li
     return run
 
 
+@dataclass
+class _Prepared:
+    """One row, read and checked, ready to compute. Nothing here is written yet."""
+
+    row_id: UUID
+    entry_id: UUID
+    test_id: UUID
+    analyte_id: UUID
+    run_id: UUID
+    analysis_id: UUID
+    attempt_id: UUID
+    order: int
+    replicate: int
+    plan: Plan
+    pairing: Optional[str]
+    snapshot: _Snapshot
+    unit_names: Dict[str, str]
+    lookup: Dict[str, Optional[UnitFactor]]
+    configuration_name: str
+    configuration_version: int
+    names: Dict[str, str]
+    refs: List[str]
+
+
+def _analyte_names(db: Session, analyte_ids: Sequence[Any]) -> Dict[str, str]:
+    ids: List[UUID] = []
+    for raw in analyte_ids:
+        try:
+            ids.append(UUID(str(raw)))
+        except (TypeError, ValueError):
+            continue
+    if not ids:
+        return {}
+    rows = db.execute(select(Analyte.id, Analyte.name).where(Analyte.id.in_(ids))).all()
+    return {str(analyte_id): name for analyte_id, name in rows}
+
+
+def _prepare_row(
+    db: Session, run: LimsRun, row: ResultEntry, rule: AnalysisAnalyte
+) -> _Prepared:
+    plan = load_plan(db, rule)
+    pairing = pairing_unit_name(db, rule)
+    check_bindings(plan, row.raw_units, pairing)
+    refs = _reference_ids(plan)
+    names = _analyte_names(db, [row.analyte_id, *refs])
+    snapshot = _snapshot(db, row, rule, refs)
+    unit_ids = _collect_unit_ids(rule.calculation_config)
+    unit_names = unit_names_for(db, unit_ids)
+    return _Prepared(
+        row_id=row.id,
+        entry_id=row.entry_id,
+        test_id=row.test_id,
+        analyte_id=row.analyte_id,
+        run_id=run.id,
+        analysis_id=run.analysis_id,
+        attempt_id=uuid4(),
+        order=int(rule.calculation_order or 0),
+        replicate=int(row.replicate or 0),
+        plan=plan,
+        pairing=pairing,
+        snapshot=snapshot,
+        unit_names=unit_names,
+        lookup=unit_lookup_for(db, [pairing, row.raw_units, *unit_names.values()]),
+        configuration_name=rule.calculation_config_name or plan.name,
+        configuration_version=int(rule.calculation_config_version or 0),
+        names=names,
+        refs=refs,
+    )
+
+
+def _run_rows(db: Session, run_id: UUID) -> List[ResultEntry]:
+    from models.entry import Entry
+
+    return list(
+        db.execute(
+            select(ResultEntry)
+            .join(Entry, Entry.id == ResultEntry.entry_id)
+            .where(Entry.lims_run_id == run_id)
+            .order_by(ResultEntry.display_order, ResultEntry.replicate, ResultEntry.id)
+        ).scalars()
+    )
+
+
+def _abort(exc: HTTPException, row_id: UUID) -> HTTPException:
+    """A failure while computing writes nothing. Say so, and name the row."""
+    detail = dict(exc.detail) if isinstance(exc.detail, Mapping) else {"message": str(exc.detail)}
+    detail["result_entry_id"] = str(row_id)
+    message = str(detail.get("message") or "The calculation was refused.")
+    if "Nothing was written" not in message and "Nothing in this run was written" not in message:
+        detail["message"] = message.rstrip(".") + ". Nothing in this run was written."
+    return HTTPException(status_code=exc.status_code, detail=detail)
+
+
+def _compute_and_write(
+    db: Session, user: User, r_client: Any, prepared: Sequence[_Prepared]
+) -> List[Tuple[CalculationAttempt, ResultEntry]]:
+    """Compute every row, then write them in one transaction.
+
+    A refusal while computing, including an R refusal that is not a timeout,
+    writes no attempt and no value. The error is the response; it is not stored
+    as an attempt. An attempt is the record of a calculation that was accepted
+    and ran, including one that stopped. A refused call was not accepted.
+    """
+    needs_r = any(uses_r(item.plan) for item in prepared)
+    release_transaction(db, keep_loaded=True)
+    try:
+        lock_hash, digest = accept_call(r_client, needs_r)
+    except HTTPException as exc:
+        raise _abort(exc, prepared[0].row_id) from exc
+
+    computed: Dict[UUID, _Computed] = {}
+    outcomes: List[Tuple[_Prepared, RunOutcome]] = []
+    for item in sorted(prepared, key=lambda row: (row.order, row.replicate, str(row.row_id))):
+        ctx = RunContext(
+            reader=RowReader(
+                item.row_id, item.entry_id, item.test_id, item.snapshot, item.names, computed
+            ),
+            r_client=r_client,
+            unit_lookup=lambda name, table=item.lookup: table.get(name),
+            pairing_unit=item.pairing,
+            unit_names=item.unit_names,
+        )
+        try:
+            outcome = run_plan(item.plan, ctx)
+        except CalculationCallRefused as exc:
+            raise _abort(refuse_call(exc), item.row_id) from exc
+        except PlanRefused as exc:
+            raise _abort(refuse_plan(exc), item.row_id) from exc
+        computed[item.row_id] = _Computed(
+            attempt_id=item.attempt_id,
+            calculated=outcome.calculated,
+            reported=outcome.reported,
+            stopped=outcome.stopped,
+        )
+        outcomes.append((item, outcome))
+
+    locked_rows: Dict[UUID, ResultEntry] = {}
+    for item, _outcome in outcomes:
+        locked = db.execute(
+            select(ResultEntry).where(ResultEntry.id == item.row_id).with_for_update()
+        ).scalar_one()
+        db.refresh(locked)
+        fresh_rule = db.execute(
+            select(AnalysisAnalyte).where(
+                AnalysisAnalyte.analysis_id == item.analysis_id,
+                AnalysisAnalyte.analyte_id == item.analyte_id,
+            )
+        ).scalar_one()
+        db.refresh(fresh_rule)
+        if _snapshot(db, locked, fresh_rule, item.refs) != item.snapshot:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "calculation_inputs_changed",
+                    "message": "A row, its configuration, or a value it reads changed while the run was "
+                    "calculated. Nothing was written. Calculate again.",
+                    "result_entry_id": str(item.row_id),
+                },
+            )
+        if locked.test.lims_run_id and db.get(LimsRun, locked.test.lims_run_id) is not None:
+            run = db.get(LimsRun, item.run_id)
+            if run is not None and run.status == LimsRunStatus.published:
+                db.rollback()
+                raise _abort(
+                    refuse("run_published", "This LIMS run is published. Its rows are not calculated again."),
+                    item.row_id,
+                )
+        locked_rows[item.row_id] = locked
+
+    written: List[Tuple[CalculationAttempt, ResultEntry]] = []
+    try:
+        for item, outcome in outcomes:
+            attempt = CalculationAttempt(
+                id=item.attempt_id,
+                result_entry_id=item.row_id,
+                test_id=item.test_id,
+                analyte_id=item.analyte_id,
+                lims_run_id=item.run_id,
+                analysis_id=item.analysis_id,
+                lock_hash=lock_hash,
+                built_image_digest=digest,
+                configuration_name=item.configuration_name,
+                configuration_version=item.configuration_version,
+                analysis_version=item.snapshot.analysis_version,
+                created_by=user.id,
+                **attempt_columns(outcome),
+            )
+            db.add(attempt)
+            db.flush()
+            locked = locked_rows[item.row_id]
+            with calculation_write(db):
+                locked.calculated_result = outcome.calculated
+                locked.reported_result = outcome.reported
+                locked.calculation_attempt_id = attempt.id
+                locked.modified_by = user.id
+            written.append((attempt, locked))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    for attempt, locked in written:
+        db.refresh(attempt)
+        db.refresh(locked)
+    return written
+
+
 def calculate_row(
     db: Session, user: User, run_id: UUID, row_id: UUID, r_client: Any
 ) -> Tuple[CalculationAttempt, ResultEntry]:
@@ -389,89 +651,94 @@ def calculate_row(
     row = service.get_row(run_id, row_id)
     run = _check_row(db, service, row)
     rule = _active_rule(db, run.analysis_id, row.analyte_id)
-    plan = load_plan(db, rule)
-    pairing = pairing_unit_name(db, rule)
-    check_bindings(plan, row.raw_units, pairing)
-    refs = _reference_ids(plan)
-    snapshot = _snapshot(db, row, rule, refs)
-    unit_ids = _collect_unit_ids(rule.calculation_config)
-    unit_names = unit_names_for(db, unit_ids)
-    lookup = unit_lookup_for(db, [pairing, row.raw_units, *unit_names.values()])
-    configuration_name = rule.calculation_config_name or plan.name
-    configuration_version = int(rule.calculation_config_version or 0)
-    ids = {
-        "row": row.id,
-        "test": row.test_id,
-        "analyte": row.analyte_id,
-        "run": run.id,
-        "analysis": run.analysis_id,
+    prepared = _prepare_row(db, run, row, rule)
+    return _compute_and_write(db, user, r_client, [prepared])[0]
+
+
+def calculate_run(db: Session, user: User, run_id: UUID, r_client: Any) -> Dict[str, Any]:
+    """Compute every eligible row of the run, then write them in one transaction.
+
+    A row with no active configuration, a knocked-out row, and a row that
+    already has a calculation are skipped. A refusal of a row that would be
+    calculated, including an R refusal that is not a timeout, writes nothing
+    for the run.
+    """
+    from app.core.rbac import validate_client_access
+    from models.entry import Entry
+    from models.project import Project
+    from models.sample import Sample
+    from models.test import Test
+
+    run = db.get(LimsRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="LIMS run not found")
+    if run.status == LimsRunStatus.published:
+        raise refuse("run_published", "This LIMS run is published. Its rows are not calculated again.")
+    if run.analysis_id is None:
+        raise refuse("run_has_no_analysis", "This LIMS run has no analysis, so it has no calculation.")
+    client_ids = db.execute(
+        select(Project.client_id)
+        .join(Sample, Sample.project_id == Project.id)
+        .join(Test, Test.sample_id == Sample.id)
+        .join(ResultEntry, ResultEntry.test_id == Test.id)
+        .join(Entry, Entry.id == ResultEntry.entry_id)
+        .where(Entry.lims_run_id == run_id)
+        .distinct()
+    ).scalars()
+    for client_id in client_ids:
+        validate_client_access(user, client_id)
+
+    rules = {
+        rule.analyte_id: rule
+        for rule in db.execute(
+            select(AnalysisAnalyte).where(AnalysisAnalyte.analysis_id == run.analysis_id)
+        ).scalars()
     }
-    release_transaction(db, keep_loaded=True)
+    prepared: List[_Prepared] = []
+    skipped: List[Dict[str, Any]] = []
+    for row in _run_rows(db, run_id):
+        if row.knocked_out:
+            skipped.append({"result_entry_id": row.id, "reason": "row_knocked_out"})
+            continue
+        rule = rules.get(row.analyte_id)
+        if rule is None or rule.calculation_config is None or rule.calculation_config_state != STATE_ACTIVE:
+            skipped.append({"result_entry_id": row.id, "reason": "no_active_configuration"})
+            continue
+        if row.calculation_attempt_id is not None:
+            skipped.append({"result_entry_id": row.id, "reason": "already_calculated"})
+            continue
+        try:
+            prepared.append(_prepare_row(db, run, row, rule))
+        except HTTPException as exc:
+            raise _abort(exc, row.id) from exc
 
-    lock_hash, digest = gate(r_client)
-    ctx = RunContext(
-        reader=RowReader(row, snapshot),
-        r_client=r_client,
-        unit_lookup=lambda name: lookup.get(name),
-        pairing_unit=pairing,
-        unit_names=unit_names,
-    )
-    try:
-        outcome = run_plan(plan, ctx)
-    except CalculationCallRefused as exc:
-        raise refuse_call(exc) from exc
-    except PlanRefused as exc:
-        raise refuse_plan(exc) from exc
-
-    locked = db.execute(
-        select(ResultEntry).where(ResultEntry.id == ids["row"]).with_for_update()
-    ).scalar_one()
-    db.refresh(locked)
-    fresh_rule = db.execute(
-        select(AnalysisAnalyte).where(
-            AnalysisAnalyte.analysis_id == ids["analysis"],
-            AnalysisAnalyte.analyte_id == ids["analyte"],
-        )
-    ).scalar_one()
-    db.refresh(fresh_rule)
-    if _snapshot(db, locked, fresh_rule, refs) != snapshot:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "calculation_inputs_changed",
-                "message": "The row, its configuration, or a value it reads changed while it was calculated. "
-                "Nothing was written. Calculate again.",
-            },
-        )
-    service._refuse_if_published(locked)
-
-    attempt = CalculationAttempt(
-        id=uuid4(),
-        result_entry_id=ids["row"],
-        test_id=ids["test"],
-        analyte_id=ids["analyte"],
-        lims_run_id=ids["run"],
-        analysis_id=ids["analysis"],
-        lock_hash=lock_hash,
-        built_image_digest=digest,
-        configuration_name=configuration_name,
-        configuration_version=configuration_version,
-        analysis_version=snapshot.analysis_version,
-        created_by=user.id,
-        **attempt_columns(outcome),
-    )
-    db.add(attempt)
-    db.flush()
-    with calculation_write(db):
-        locked.calculated_result = outcome.calculated
-        locked.reported_result = outcome.reported
-        locked.calculation_attempt_id = attempt.id
-        locked.modified_by = user.id
-    db.commit()
-    db.refresh(attempt)
-    db.refresh(locked)
-    return attempt, locked
+    if not prepared:
+        return {
+            "r_checked": False,
+            "lock_hash": None,
+            "built_image_digest": None,
+            "written": [],
+            "skipped": skipped,
+        }
+    written = _compute_and_write(db, user, r_client, prepared)
+    return {
+        "r_checked": any(uses_r(item.plan) for item in prepared),
+        "lock_hash": written[0][0].lock_hash if written else None,
+        "built_image_digest": written[0][0].built_image_digest if written else None,
+        "written": [
+            {
+                "result_entry_id": attempt.result_entry_id,
+                "attempt_id": attempt.id,
+                "status": attempt.status,
+                "stop_code": attempt.stop_code,
+                "stop_detail": attempt.stop_detail,
+                "calculated_result": row.calculated_result,
+                "reported_result": row.reported_result,
+            }
+            for attempt, row in written
+        ],
+        "skipped": skipped,
+    }
 
 
 def attempt_columns(outcome: RunOutcome) -> Dict[str, Any]:

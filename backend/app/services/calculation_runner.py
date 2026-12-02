@@ -27,8 +27,9 @@ How a stage ends
   (``unspecified``). Not a failure.
 * ``qualified``: an inverse function answered ``<`` or ``>``. Not a stop and
   not missing. A stage that reads its output does not run (``skipped``).
-* ``stopped``: a stage stop (CALC-REQ-25) or a lab-written formula error. The
-  attempt stops, nothing further runs, and calculated and reported are cleared.
+* ``stopped``: a stage stop (CALC-REQ-25) or a lab-written formula error
+  (``formula_error``, with a readable message). The attempt stops, nothing
+  further runs, and calculated and reported are cleared.
 * ``gated``, ``skipped``, ``not_reached``: the stage did not run.
 
 A stage with no usable on-fail declaration stops with ``on_fail_undeclared``.
@@ -205,6 +206,22 @@ class Plan:
             for stage in self.stages
             for input_name, binding in stage.bindings.items()
         ]
+
+
+def uses_r(plan: Plan) -> bool:
+    """True when any stage calls an R route. A plan with none never needs R."""
+    return any(stage.function is not None and bool(stage.function.route) for stage in plan.stages)
+
+
+FORMULA_STOP = "formula_error"
+
+
+def _formula_message(detail: Optional[str]) -> str:
+    """A readable stop message. The Excel token is not shown."""
+    reason = (detail or "").strip().rstrip(".")
+    if not reason:
+        reason = "it could not be calculated"
+    return f"The formula stopped: {reason}."
 
 
 @dataclass
@@ -617,7 +634,8 @@ def run_plan(plan: Plan, ctx: RunContext) -> RunOutcome:
     def stop(stage: PlannedStage, record: Dict[str, Any], code: Optional[str], detail: Optional[str], excel: Optional[str] = None) -> None:
         record["status"] = STAGE_STOPPED
         record["stop"] = code
-        record["formula_error"] = excel
+        if excel:
+            record["formula_error"] = excel
         if detail:
             record["detail"] = detail
         outcome.status = ATTEMPT_STOPPED
@@ -707,10 +725,10 @@ def run_plan(plan: Plan, ctx: RunContext) -> RunOutcome:
         if stage.formula is not None:
             result = run_formula(stage.formula, {name: _term(value) for name, value in inputs.items()})
             if result.stopped:
-                stop(stage, record, None, result.detail or None, result.error)
+                stop(stage, record, FORMULA_STOP, _formula_message(result.detail))
                 continue
             if isinstance(result.value, tuple):
-                stop(stage, record, None, "a formula result is one value", "#VALUE!")
+                stop(stage, record, FORMULA_STOP, _formula_message("a formula result is one value"))
                 continue
             record["outputs"] = {FORMULA_OUTPUT: format_value(result.value)}
             record["status"] = STAGE_OK

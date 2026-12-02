@@ -28,7 +28,7 @@ from app.services.calculation_attempt_service import calculation_r_client
 from app.services.calculation_runtime import CalculationCallRefused
 from app.services.configuring_agent_allow import classify_call
 from tests.test_calculation_activation_s8_api import _activate, _issue, _review
-from tests.test_calculation_catalog_decimal_s4 import DIGEST, _health
+from tests.test_calculation_catalog_decimal_s4 import _health
 from tests.test_calculation_config_s7 import declare, field
 from tests.test_calculation_config_s7_api import (  # noqa: F401  (fixtures)
     _body,
@@ -170,6 +170,7 @@ def test_copy_raw_writes_0_026_to_calculated_and_reported_and_links_the_attempt(
     _activated(client, auth_headers, ids, COPY_RAW_CFG)
     run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "0.026"})
     lead = rows["lead_id"]
+    r_stub.health["lock_hash"] = "0" * 64
 
     r = _calculate(client, auth_headers, run_id, lead["id"])
     assert r.status_code == 200, r.text
@@ -182,9 +183,8 @@ def test_copy_raw_writes_0_026_to_calculated_and_reported_and_links_the_attempt(
     assert (attempt["calculated_result"], attempt["reported_result"]) == ("0.026", "0.026")
     assert attempt["run_summary"] == "pass" and attempt["summary_check"] is None
 
-    # CALC-REQ-30: the attempt's provenance.
-    assert attempt["lock_hash"] == r_stub.health["lock_hash"]
-    assert attempt["built_image_digest"] == DIGEST == r_stub.health["R_IMAGE_DIGEST"]
+    # A configuration with no R stage never calls R, so the attempt has no lock.
+    assert attempt["lock_hash"] is None and attempt["built_image_digest"] is None
     assert attempt["configuration_name"] == "Lead copy"
     assert attempt["configuration_version"] >= 1
     assert attempt["analysis_version"] >= 1
@@ -205,7 +205,7 @@ def test_copy_raw_writes_0_026_to_calculated_and_reported_and_links_the_attempt(
     assert attempt["knocked_out_points"] == []
     assert (attempt["test_id"], attempt["analyte_id"], attempt["lims_run_id"]) == (lead["test_id"], ids["lead_id"], run_id)
     assert attempt["analysis_id"] == ids["analysis_id"]
-    assert r_stub.health_reads == 1 and r_stub.calls == []
+    assert r_stub.health_reads == 0 and r_stub.calls == []
 
     stored = _db_row(db_session, lead["id"])
     assert stored.calculated_result == "0.026" and str(stored.calculation_attempt_id) == attempt["id"]
@@ -331,8 +331,8 @@ def test_a_lock_or_sandbox_refusal_writes_no_attempt(
     change, code, client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub
 ):
     ids = analysis_and_analyte
-    _activated(client, auth_headers, ids, COPY_RAW_CFG)
-    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "0.026"})
+    _activated(client, auth_headers, ids, _inverse_then_copy())
+    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "1.0"})
     change(r_stub.health)
     before = _counts(db_session)
     r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
@@ -430,7 +430,9 @@ def test_raw_units_that_differ_from_the_pairing_unit_are_refused_for_copy_raw(
     before = _counts(db_session)
     r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
     _refused_nothing_written(r, "raw_units_differ", db_session, before, rows["lead_id"]["id"])
-    assert "OQ-CALC-39" in r.json()["detail"]["message"]
+    message = r.json()["detail"]["message"]
+    assert "ug/mL" in message and "convert_units" in message
+    assert "analyte's unit on the analysis" in message
 
 
 def test_calculating_needs_result_enter_not_configuration_rights(
@@ -517,8 +519,10 @@ def test_a_reference_whose_calculation_stopped_stops_reference_stopped(
     run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "5", "arsenic_id": "1.5"})
     first = _calculate(client, auth_headers, run_id, rows["arsenic_id"]["id"])
     assert first.status_code == 200
-    assert (first.json()["attempt"]["formula_error"], first.json()["attempt"]["stop_code"]) == ("#DIV/0!", None)
-    assert first.json()["attempt"]["summary_code"] == "#DIV/0!"
+    attempt = first.json()["attempt"]
+    assert attempt["stop_code"] == "formula_error" and attempt["formula_error"] is None
+    assert attempt["summary_code"] == "formula_error"
+    assert "division by zero" in attempt["stop_detail"] and "#" not in attempt["stop_detail"]
     r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
     assert r.json()["attempt"]["stop_code"] == "reference_stopped"
 
@@ -554,7 +558,8 @@ def test_running_test_cases_records_outcomes_and_the_review_reads_them(
     assert r.status_code == 200, r.text
     body = r.json()
     assert (body["total"], body["run"], body["passed"]) == (4, 3, 2)
-    assert body["lock_hash"] == r_stub.health["lock_hash"] and body["built_image_digest"] == DIGEST
+    assert body["lock_hash"] is None and body["built_image_digest"] is None
+    assert r_stub.health_reads == 0
     states = {case["name"]: case["state"] for case in body["cases"]}
     assert states == {"copies": "passed", "within": "passed", "wrong": "failed", "unreadable": "not_run"}
     assert body["live_refusal"] is None
@@ -566,8 +571,8 @@ def test_running_test_cases_records_outcomes_and_the_review_reads_them(
     assert set(recorded) == {good["id"], tolerant["id"], bad["id"]}
     assert unread["id"] not in recorded
     assert recorded[good["id"]].passed is True and recorded[bad["id"]].passed is False
-    assert recorded[good["id"]].lock_hash == r_stub.health["lock_hash"]
-    assert recorded[good["id"]].built_image_digest == DIGEST
+    assert recorded[good["id"]].lock_hash is None
+    assert recorded[good["id"]].built_image_digest is None
     assert recorded[bad["id"]].outcome["checks"][0] == {"check": "calculated", "expected": "0.6", "actual": "0.5", "passed": False}
 
     review = _review(client, auth_headers, ids)["document"]
@@ -586,9 +591,9 @@ def test_test_cases_check_stops_and_flags(client, auth_headers, analysis_and_ana
         "on_fail": declare(),
     }
     _put(client, auth_headers, ids, _cfg(divide, result={"stage": "calc", "output": "result"}))
-    _case(client, auth_headers, ids, "div0", {"OD 450": "1", "Blank": "0"}, {"status": "stopped", "formula_error": "#DIV/0!", "calculated": None})
-    _case(client, auth_headers, ids, "missing", {"OD 450": "1"}, {"formula_error": "#N/A", "run_summary": "stopped"})
-    _case(client, auth_headers, ids, "knocked", {"OD 450": {"value": "1", "knocked_out": True}, "Blank": "2"}, {"formula_error": "#N/A"})
+    _case(client, auth_headers, ids, "div0", {"OD 450": "1", "Blank": "0"}, {"status": "stopped", "stop_code": "formula_error", "calculated": None})
+    _case(client, auth_headers, ids, "missing", {"OD 450": "1"}, {"stop_code": "formula_error", "run_summary": "stopped"})
+    _case(client, auth_headers, ids, "knocked", {"OD 450": {"value": "1", "knocked_out": True}, "Blank": "2"}, {"stop_code": "formula_error"})
     _case(client, auth_headers, ids, "ok", {"OD 450": "1", "Blank": "4"}, {"calculated": "0.25", "flags": []})
     body = _run_cases(client, auth_headers, ids).json()
     assert {case["name"]: case["state"] for case in body["cases"]} == {
@@ -611,8 +616,8 @@ def test_all_test_cases_passing_reaches_all_passed(client, auth_headers, analysi
 
 def test_a_gate_refusal_records_no_test_case_outcome(client, auth_headers, analysis_and_analyte, db_session, r_stub):
     ids = analysis_and_analyte
-    _put(client, auth_headers, ids, COPY_RAW_CFG)
-    _case(client, auth_headers, ids, "copies", {"raw_result": "0.026"}, {"calculated": "0.026"})
+    _put(client, auth_headers, ids, _inverse_then_copy())
+    _case(client, auth_headers, ids, "copies", {"raw_result": "1.0"}, {"calculated": "1.0"})
     r_stub.health["lock_hash"] = "f" * 64
     r = _run_cases(client, auth_headers, ids)
     assert r.status_code == 400 and _code(r) == "lock_mismatch"
@@ -641,7 +646,8 @@ def test_a_dry_run_is_recorded_and_the_review_shows_it(client, auth_headers, ana
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["outcome"]["calculated"] == "0.026" and body["outcome"]["status"] == "completed"
-    assert body["lock_hash"] == r_stub.health["lock_hash"] and body["built_image_digest"] == DIGEST
+    assert body["lock_hash"] is None and body["built_image_digest"] is None
+    assert r_stub.health_reads == 0
     dry = _review(client, auth_headers, ids)["document"]["dry_run"]
     assert dry["done"] is True and dry["input"] == {"raw_result": "0.026"}
     counts = _counts(db_session)
@@ -685,12 +691,128 @@ def test_a_dry_run_of_a_reference_reads_the_inputs_references(client, auth_heade
     assert stopped.json()["outcome"]["stop_code"] == "reference_stopped"
 
 
+def test_a_reference_with_two_rows_names_the_analyte_and_the_count(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
+):
+    from app.services.result_entry_service import ResultEntryService
+    from models.flexible_experiment import LimsRun
+
+    ids = analysis_and_analyte
+    _two_analytes(client, auth_headers, ids, _cfg(_copy_raw(), result={"stage": "copy", "output": "calculated"}))
+    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "5", "arsenic_id": "1.5"})
+    run = db_session.get(LimsRun, UUID(run_id))
+    added = ResultEntryService(db_session, test_admin_user.id).ensure_rows(run, {UUID(ids["arsenic_id"]): 2})
+    assert added == 1
+    db_session.commit()
+    r = _calculate(client, auth_headers, run_id, rows["lead_id"]["id"])
+    assert r.status_code == 200, r.text
+    attempt = r.json()["attempt"]
+    assert attempt["stop_code"] == "reference_ambiguous"
+    assert ids["arsenic_name"] in attempt["stop_detail"]
+    assert "2 rows" in attempt["stop_detail"]
+
+
+def _calculate_run(client, headers, run_id):
+    return client.post(f"/v1/lims-runs/{run_id}/calculate", headers=headers)
+
+
+def test_a_run_with_no_r_stage_writes_every_row_and_never_calls_r(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _cfg(_copy_raw(), result={"stage": "copy", "output": "calculated"}), order=1, analyte="arsenic_id")
+    _activated(client, auth_headers, ids, _subtract_reference(ids), order=2)
+    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "5", "arsenic_id": "1.5"})
+    r_stub.health["lock_hash"] = "0" * 64
+    r = _calculate_run(client, auth_headers, run_id)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["r_checked"] is False and body["lock_hash"] is None
+    assert r_stub.health_reads == 0 and r_stub.calls == []
+    written = {str(item["result_entry_id"]): item for item in body["written"]}
+    assert written[rows["arsenic_id"]["id"]]["calculated_result"] == "1.5"
+    assert written[rows["lead_id"]["id"]]["calculated_result"] == "3.5"
+    assert _counts(db_session)["calculation_attempts"] == 2
+    listed = client.get(
+        f"/v1/lims-runs/{run_id}/result-entries/{rows['lead_id']['id']}/calculation-attempts",
+        headers=auth_headers,
+    )
+    reference = next(item for item in listed.json()[0]["inputs_read"] if item["kind"] == "reference")
+    assert reference["value"] == "1.5"
+    assert reference["attempt_id"] == written[rows["arsenic_id"]["id"]]["attempt_id"]
+
+
+def test_a_run_checks_r_once_when_any_row_calls_r(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, r_stub
+):
+    ids = analysis_and_analyte
+    _activated(client, auth_headers, ids, _cfg(_copy_raw(), result={"stage": "copy", "output": "calculated"}), order=1, analyte="arsenic_id")
+    _activated(client, auth_headers, ids, _inverse_then_copy(), order=2)
+    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "1.0", "arsenic_id": "0.026"})
+    r_stub.reply = lambda _path, _payload: {"concentration": "12.5"}
+    r = _calculate_run(client, auth_headers, run_id)
+    assert r.status_code == 200, r.text
+    assert r_stub.health_reads == 1
+    assert [path for path, _payload in r_stub.calls] == ["/catalog/inverse_4pl/v1"]
+    written = {str(item["result_entry_id"]): item for item in r.json()["written"]}
+    assert written[rows["arsenic_id"]["id"]]["calculated_result"] == "0.026"
+    assert written[rows["lead_id"]["id"]]["calculated_result"] == "12.5"
+    assert r.json()["lock_hash"] == r_stub.health["lock_hash"]
+
+
+def test_an_r_refusal_partway_through_a_run_writes_nothing(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub
+):
+    ids = analysis_and_analyte
+
+    def refused(_path: str, _payload: dict) -> Any:
+        raise CalculationCallRefused("r_service", "calculation call refused: R service error (500)")
+
+    r_stub.reply = refused
+    _activated(client, auth_headers, ids, _cfg(_copy_raw(), result={"stage": "copy", "output": "calculated"}), order=1, analyte="arsenic_id")
+    _activated(client, auth_headers, ids, _inverse_then_copy(), order=2)
+    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "1.0", "arsenic_id": "0.026"})
+    before = _counts(db_session)
+    r = _calculate_run(client, auth_headers, run_id)
+    assert r.status_code == 400 and _code(r) == "r_service"
+    assert r.json()["detail"]["result_entry_id"] == rows["lead_id"]["id"]
+    assert "Nothing in this run was written" in r.json()["detail"]["message"]
+    assert _counts(db_session) == before
+    assert _db_row(db_session, rows["arsenic_id"]["id"]).calculated_result is None
+    assert r_stub.health_reads == 1
+
+
+def test_a_formula_error_on_one_row_does_not_abort_the_other_rows(
+    client, auth_headers, analysis_and_analyte, sample_id, template_id, r_stub
+):
+    ids = analysis_and_analyte
+    divide = {
+        "id": "calc",
+        "kind": "ad_hoc_formula",
+        "formula_text": "x / y",
+        "bindings": {"x": dict(RAW), "y": {"kind": "direct", "value": "0"}},
+        "on_fail": declare(),
+    }
+    _activated(client, auth_headers, ids, _cfg(divide, result={"stage": "calc", "output": "result"}), order=1, analyte="arsenic_id")
+    _activated(client, auth_headers, ids, COPY_RAW_CFG, order=2)
+    run_id, rows = _run_with_raw(client, auth_headers, ids, template_id, sample_id, {"lead_id": "0.026", "arsenic_id": "1.5"})
+    r = _calculate_run(client, auth_headers, run_id)
+    assert r.status_code == 200, r.text
+    written = {str(item["result_entry_id"]): item for item in r.json()["written"]}
+    assert written[rows["arsenic_id"]["id"]]["status"] == "stopped"
+    assert written[rows["arsenic_id"]["id"]]["stop_code"] == "formula_error"
+    assert "division by zero" in written[rows["arsenic_id"]["id"]]["stop_detail"]
+    assert written[rows["lead_id"]["id"]]["calculated_result"] == "0.026"
+    assert r_stub.health_reads == 0
+
+
 # ---- the configuring agent cannot run anything --------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "path",
     [
+        "/v1/lims-runs/r/calculate",
         "/v1/lims-runs/r/result-entries/x/calculate",
         "/v1/lims-runs/r/result-entries/x/calculation-attempts",
         "/v1/analyses/a/analytes/b/calculation-config/test-cases/run",

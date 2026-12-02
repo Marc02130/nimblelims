@@ -142,7 +142,20 @@ def list_case_rows(
 
 
 def passed_on_lock(db: Session, case_id: UUID, lock_hash: str) -> Optional[bool]:
-    """Did the case's latest outcome on this lock hash pass? None when none is recorded."""
+    """Did the case's latest outcome on this lock hash pass? None when none is recorded.
+
+    A run that called no R route records no lock hash. That outcome counts,
+    because there is no calculator lock it could disagree with. A pass recorded
+    on a different lock still does not count.
+    """
+    latest = db.execute(
+        select(CalculationTestCaseResult.passed, CalculationTestCaseResult.lock_hash)
+        .where(CalculationTestCaseResult.test_case_id == case_id)
+        .order_by(CalculationTestCaseResult.run_at.desc(), CalculationTestCaseResult.id.desc())
+        .limit(1)
+    ).first()
+    if latest is not None and (latest.lock_hash is None or latest.lock_hash == lock_hash):
+        return bool(latest.passed)
     row = db.execute(
         select(CalculationTestCaseResult.passed)
         .where(

@@ -41,7 +41,7 @@ from app.services.calculation_attempt_service import (
     REFERENCE_MISSING,
     REFERENCE_STOPPED,
     check_bindings,
-    gate,
+    accept_call,
     load_plan,
     pairing_unit_name,
     refuse_call,
@@ -61,6 +61,7 @@ from app.services.calculation_runner import (
     RunContext,
     RunOutcome,
     run_plan,
+    uses_r,
 )
 from app.services.calculation_runtime import CalculationCallRefused
 from app.services.jcs import CanonicalizationError, canonical_json
@@ -321,7 +322,7 @@ def run_test_cases(
     live_refusal = _live_refusal(plan, pairing)
     release_transaction(db, keep_loaded=True)
 
-    lock_hash, digest = gate(r_client)
+    lock_hash, digest = accept_call(r_client, uses_r(plan))
     report: List[Dict[str, Any]] = []
     to_record: List[Tuple[UUID, bool, Dict[str, Any]]] = []
     for case_id, name, expected in case_facts:
@@ -415,7 +416,7 @@ def dry_run(
     live_refusal = _live_refusal(plan, pairing)
     release_transaction(db, keep_loaded=True)
 
-    lock_hash, digest = gate(r_client)
+    lock_hash, digest = accept_call(r_client, uses_r(plan))
     outcome = _run(plan, reader, r_client, lookup, pairing, unit_names)
 
     _check_unchanged(db, analysis_id, analyte_id, version, config)

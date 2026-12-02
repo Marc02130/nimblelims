@@ -477,26 +477,32 @@ def test_an_unusable_declaration_fails_closed(on_fail: Dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "fields", "excel"),
+    ("text", "fields", "fragment"),
     [
-        ("x / y", {"x": "1", "y": "0"}, "#DIV/0!"),
-        ("x * 2", {}, "#N/A"),
-        ("SQRT(x)", {"x": "-1"}, "#NUM!"),
+        ("x / y", {"x": "1", "y": "0"}, "division by zero"),
+        ("x * 2", {}, "no value"),
+        ("SQRT(x)", {"x": "-1"}, "square root"),
     ],
 )
-def test_a_formula_error_stops_with_its_excel_text_and_no_stop_code(text: str, fields: Dict[str, str], excel: str) -> None:
+def test_a_formula_error_stops_with_a_defined_code_and_a_readable_message(
+    text: str, fields: Dict[str, str], fragment: str
+) -> None:
     names = sorted(set(re.findall(r"\b[a-z]\b", text)))
     stage = ad_hoc("calc", text, {name: field(name) for name in names})
     cfg = stored(stage, catalog("after", "copy_raw", {"value": out("calc", "result")}), result={"stage": "after", "output": "calculated"})
     outcome = run(cfg, Reader(fields))
-    assert_stopped(outcome, "calc", None, excel)
+    assert_stopped(outcome, "calc", "formula_error")
+    assert fragment in (outcome.stop_detail or "")
+    assert "#" not in (outcome.stop_detail or "")
     assert status_of(outcome, "after") == STAGE_NOT_REACHED
 
 
 def test_a_knocked_out_value_in_a_formula_is_na_and_is_recorded() -> None:
     cfg = stored(ad_hoc("calc", "x * 2", {"x": field("raw_result")}))
     outcome = run(cfg, Reader({"raw_result": Knocked("4")}))
-    assert_stopped(outcome, "calc", None, "#N/A")
+    assert_stopped(outcome, "calc", "formula_error")
+    assert "no value" in (outcome.stop_detail or "")
+    assert "#" not in (outcome.stop_detail or "")
     assert outcome.knocked_out_points == [{"stage": "calc", "input": "x", "value": "4"}]
 
 
