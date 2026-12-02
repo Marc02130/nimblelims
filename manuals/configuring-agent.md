@@ -47,7 +47,7 @@ The tables the agent may change are registered in the Schema catalog up front, b
 
 Apply is one transaction. If a step cannot be expressed, or an API or permission error occurs, every change from that apply is undone. The screen then shows Stopped or Failed. The banner when a change cannot be expressed is: `Can't apply this change through configuration APIs`. The banner and the stopped count include rows that are stops only for you (for example, a permission you don't hold).
 
-The agent uses the same Schema list as Admin → Schema. It does not add `lists`, `list_entries`, or `units` as Schema tables. Many-to-many stops. It does not grant `schema:edit`. It does not create users. It does not choose on-delete behavior.
+The agent uses the same Schema list as Admin → Schema. It does not add `lists`, `list_entries`, or `units` as Schema tables. Many-to-many stops. It does not grant `schema:edit`. It does not create users. Setting an existing user's role needs `user:manage` (the row shows `Needs user:manage` otherwise), the same as `PATCH /users/{id}`. It does not choose on-delete behavior.
 
 ## What was configured
 
