@@ -92,6 +92,13 @@ ALLOW_DEV_SEED_USERS = _env_flag("ALLOW_DEV_SEED_USERS")
 LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES") or "5")
 LOGIN_LOCKOUT_MINUTES = int(os.getenv("LOGIN_LOCKOUT_MINUTES") or "15")
 LOGIN_FAILURE_WINDOW_MINUTES = int(os.getenv("LOGIN_FAILURE_WINDOW_MINUTES") or "15")
+# Reverse proxies whose X-Forwarded-For names the caller (IPs, CIDRs, or
+# hostnames). Empty trusts none: the TCP peer is the caller.
+TRUSTED_PROXIES = tuple(
+    entry.strip()
+    for entry in (os.getenv("TRUSTED_PROXIES") or "").split(",")
+    if entry.strip()
+)
 
 # Password reset email. Empty host means the feature tells every caller it is
 # unavailable (no account lookup). PUBLIC_APP_URL is required outside local/test.

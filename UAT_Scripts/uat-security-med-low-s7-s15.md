@@ -183,6 +183,25 @@ Use throwaway `throttle-tech` created for this case.
 |--------|-------------|--------|------|-------|
 | Pass | Pass | Tobias | 2026-08-21 | After lock window, correct login 200; throttle row gone; next wrong 401 |
 
+### TC-S15-003 — Failures from another address do not lock the account (Required)
+
+**Maps to:** S15 (lock is per source address and username)
+
+Use throwaway `throttle-tech`. Two machines (or two client addresses) A and B. Run both through the UI / `:3000/api/` (nginx, `TRUSTED_PROXIES=frontend`). Repeat step 2 against `:8000` directly with header `X-Forwarded-For: <B's address>`.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | From B, correct login | **200** |
+| 2 | From A, five wrong passwords (also try `Throttle-Tech`, ` throttle-tech`) | A gets **429** `login_locked` |
+| 3 | From B, correct login | **200** (not 429) |
+| 4 | From A, correct login | **429** until A's lock expires |
+| 5 | Wait `LOGIN_LOCKOUT_MINUTES`, repeat step 2 from A, then step 3 from B | B still **200** |
+| 6 | Backend log | `Login locked for username throttle-tech from source <A>` |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ---
 
 ## P3 — S11 / S12 (+ High S5 smoke)

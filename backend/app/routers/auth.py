@@ -57,22 +57,25 @@ def _issue_token(user: User, permissions: list, *, must_change: bool) -> str:
 @router.post("/login", response_model=LoginResponse)
 def login(
     login_data: LoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
     """
     Authenticate user and return JWT token with permissions.
     May set must_change_password and issue a constrained token (Q7).
-    S15: Postgres-backed lockout after repeated failures.
+    S15: Postgres-backed lockout after repeated failures, per source address
+    and username, so failures from one caller never lock out another.
     """
     import logging
-    from app.services.login_throttle import LoginThrottleService
+    from app.services.login_throttle import LoginAttemptKey, LoginThrottleService
 
     logger = logging.getLogger(__name__)
     throttle = LoginThrottleService(db)
+    attempt = LoginAttemptKey.for_request(request, login_data.username)
 
     # Fail closed if locked (before password check)
-    throttle.check_allowed(login_data.username)
+    throttle.check_allowed(attempt)
 
     user_count = db.query(User).count()
     if user_count == 0:
@@ -91,10 +94,10 @@ def login(
 
     if not user:
         logger.warning("User not found: %s", login_data.username)
-        locked = throttle.record_failure(login_data.username)
+        locked = throttle.record_failure(attempt)
         db.commit()
         if locked:
-            throttle.check_allowed(login_data.username)
+            throttle.check_allowed(attempt)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -103,10 +106,10 @@ def login(
 
     if not verify_password(login_data.password, user.password_hash):
         logger.warning("Password verification failed for user: %s", login_data.username)
-        locked = throttle.record_failure(login_data.username)
+        locked = throttle.record_failure(attempt)
         db.commit()
         if locked:
-            throttle.check_allowed(login_data.username)
+            throttle.check_allowed(attempt)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -124,7 +127,7 @@ def login(
     if needs_rehash(user.password_hash):
         user.password_hash = get_password_hash(login_data.password)
 
-    throttle.record_success(login_data.username)
+    throttle.record_success(attempt)
 
     permissions = get_user_permissions(user, db)
     must_change = bool(getattr(user, "must_change_password", False))

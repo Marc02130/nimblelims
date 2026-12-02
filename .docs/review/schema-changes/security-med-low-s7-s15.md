@@ -27,6 +27,7 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 | Table | Change | Notes |
 |-------|--------|-------|
 | — | None required for P1 | S14 is allowlist code constant |
+| `login_throttle` | Add `source_address`; PK `(username_normalized, source_address)` | `0122`. A lock applies to one caller address, not to the username for everyone. Upgrade and downgrade delete existing counters. Caller address honours `X-Forwarded-For` only from `TRUSTED_PROXIES` |
 | Various tenant tables | `FORCE ROW LEVEL SECURITY` | S11 |
 | `contents` | ENABLE RLS (+ FORCE) + policy | OQ-S11b Decided |
 
