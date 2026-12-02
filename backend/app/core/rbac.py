@@ -1,16 +1,25 @@
 """
 Role-Based Access Control (RBAC) dependencies for NimbleLims
 """
-from typing import List, Optional
+from typing import Iterable, List, Optional, Set
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
-from models.user import User, Role, Permission
+from models.user import User, Role, Permission, role_permissions
 from app.core.security import get_current_user, get_user_permissions
 from uuid import UUID
 
 # System client ID (hardcoded for consistency with migrations)
 SYSTEM_CLIENT_ID = UUID('00000000-0000-0000-0000-000000000001')
+
+# Role names that grant access by name alone (require_role, RLS policies),
+# ranked so a higher name includes what a lower one is given.
+ROLE_NAME_RANK = {
+    "Administrator": 4,
+    "Lab Manager": 3,
+    "Lab Technician": 2,
+    "Client": 1,
+}
 
 
 def is_system_client_or_admin(user: User) -> bool:
@@ -48,6 +57,59 @@ def validate_client_access(user: User, project_client_id: Optional[UUID]) -> Non
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: insufficient client permissions"
+        )
+
+
+def role_name_rank(name: Optional[str]) -> int:
+    return ROLE_NAME_RANK.get(name or "", 0)
+
+
+def role_permission_names(db: Session, role_id: UUID) -> Set[str]:
+    """Permission names attached to a role, read the same way as get_user_permissions."""
+    rows = (
+        db.query(Permission.name)
+        .join(role_permissions, role_permissions.c.permission_id == Permission.id)
+        .filter(role_permissions.c.role_id == role_id)
+        .all()
+    )
+    return {row[0] for row in rows}
+
+
+def ensure_role_names_within_caller(caller: User, names: Iterable[Optional[str]]) -> None:
+    """Refuse when a role name carries more access by name than the caller's own role."""
+    caller_rank = role_name_rank(caller.role.name if caller.role else None)
+    for name in names:
+        if role_name_rank(name) > caller_rank:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Only a user whose role is at least '{name}' can grant or change that role",
+            )
+
+
+def ensure_role_within_caller(
+    db: Session, caller: User, caller_permissions: Set[str], role: Role
+) -> None:
+    """Refuse when holding ``role`` would give access the caller does not have."""
+    beyond = role_permission_names(db, role.id) - caller_permissions
+    if beyond:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Role '{role.name}' has permissions you do not hold: "
+                + ", ".join(sorted(beyond))
+            ),
+        )
+    ensure_role_names_within_caller(caller, [role.name])
+
+
+def ensure_client_within_caller(caller: User, client_id: Optional[UUID]) -> None:
+    """Refuse a client assignment outside the caller's own data scope."""
+    if is_system_client_or_admin(caller):
+        return
+    if client_id is None or client_id != caller.client_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: insufficient client permissions",
         )
 
 
