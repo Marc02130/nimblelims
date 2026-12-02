@@ -119,7 +119,7 @@
 50a. `test_release_columns_are_both_or_neither`: setting only `released_on` or only `released_by` is refused by `ck_analyses_released_both`.
 50b. `test_the_app_role_cannot_release_without_the_flag_or_without_being_admin`: `lims_app` cannot set the columns. With the release flag, a Lab Technician still cannot. The exception is `analysis_release_required`.
 50c. `test_releasing_does_not_bump_the_version_and_a_change_clears_it`: an Admin release leaves the version at 1. A later change of `method` makes version 2 and clears both columns.
-50d. In `test_calculation_config_s7.py`, a `run_field` `match` of `{sample_name: true, qc_type: "spike"}` is stored. `match_field` is `unknown_field`. An empty `match`, and `sample_name` other than true, are `binding_invalid`.
+50d. In `test_calculation_config_s7.py`, a `run_field` `match` of `{sample_name: true, qc_type: "spike"}` is stored. `{parent: "child", qc_type: "spike"}` and `{parent: "same_parent"}` are stored. `match_field` is `unknown_field`. An empty `match`, `sample_name` other than true, and a `parent` other than `child` or `same_parent` are `binding_invalid`.
 
 ## Not in this pass
 

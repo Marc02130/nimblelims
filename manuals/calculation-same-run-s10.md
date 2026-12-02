@@ -36,10 +36,11 @@ Any other `run_field` is read from the derived run.
 
 `match` is optional on the binding (Marc, 2026-12-01). It is an object. At least one of these is required:
 
-- `sample_name: true` means `samples.name` equals the name of the sample being calculated. It is not a name typed into the binding.
+- `sample_name: true` means `samples.name` equals the name of the sample being calculated. It is not a name typed into the binding. `samples.name` stays unique.
 - `qc_type` is `list_entries.code` on `samples.qc_type`. It is the code, not the display name. A spike is selected with `"qc_type": "spike"` even when its sample name differs from the sample being calculated.
+- `parent` is `child` or `same_parent` (Marc, 2026-12-01). `child` is a sample whose `parent_sample_id` is the sample being calculated. That is a direct child, not a grandchild. `same_parent` is a different sample with the same `parent_sample_id`. A sample with no parent does not share a parent. A parent match does not select the sample being calculated.
 
-Both together means both. A sibling field is not the match. `match_field` is `unknown_field`.
+Every key that is present must hold. A child of this sample with QC type spike is `{"parent": "child", "qc_type": "spike"}`. A sibling spike is `{"parent": "same_parent", "qc_type": "spike"}`. A sibling field is not the match. `match_field` is `unknown_field`.
 
 Exactly one match is required.
 
@@ -67,7 +68,7 @@ The field is one top-level key.
 
 - OQ-CALC-40 stays open. This slice does not choose a replicate row or an average row. More than one match stays `reference_ambiguous`.
 - OQ-CALC-41 stays open. No new row-level policy is added. The query filters to the derived run. The shipped policies stay as they are.
-- `samples.name` is unique (migration 0001). Two samples cannot share a name today, so a spike with the same name and a different QC type cannot be stored until that constraint changes. The match still accepts name, QC type, or both. A QC-type match finds a spike that has its own name.
+- `samples.name` stays unique (Marc, 2026-12-01). A spike is a different sample. A parent match finds a child of the sample being calculated, or a sample that shares its parent, including one with a QC type code.
 - What a later row reads from a row left cleared by a failed recompute set (S12) is not stated. This slice adds no row lock, no computing status, and no read block.
 
 ## Out of scope
