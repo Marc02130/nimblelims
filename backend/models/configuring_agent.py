@@ -10,15 +10,20 @@ from pgvector.sqlalchemy import Vector
 
 from .base import Base
 
-SETTINGS_ID = uuid.UUID("c0a16ae0-0000-4000-8000-000000000001")
 EMBEDDING_DIM = 384
+SETTINGS_NAME = "Configuring agent"
 
 
 class ConfiguringAgentSettings(Base):
+    """One client's provider, model, and key. A client's lab files are sent only
+    with its own row's key, never with another client's."""
+
     __tablename__ = "configuring_agent_settings"
+    __table_args__ = (UniqueConstraint("client_id", name="configuring_agent_settings_client_uniq"),)
 
     id = Column(PostgresUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String(255), nullable=False, unique=True)
+    client_id = Column(PostgresUUID(as_uuid=True), ForeignKey("clients.id", ondelete="RESTRICT"), nullable=False)
+    name = Column(String(255), nullable=False)
     agent_provider = Column(String(32))
     agent_model = Column(String(255))
     key_ciphertext = Column(Text)

@@ -104,11 +104,18 @@ def resolve_sop_parse_llm(settings) -> tuple[str, str, str]:
     raise NoProviderKey(NO_KEY_MESSAGE)
 
 
-def _read_agent_settings(db):
-    """Configuring-agent settings, or None when absent or hidden by RLS."""
-    from models.configuring_agent import ConfiguringAgentSettings, SETTINGS_ID
+def _read_agent_settings(db, client_id):
+    """The uploader's client's configuring-agent settings, or None when absent
+    or hidden by RLS. Another client's settings (and key) are never read."""
+    from models.configuring_agent import ConfiguringAgentSettings
 
-    row = db.query(ConfiguringAgentSettings).filter(ConfiguringAgentSettings.id == SETTINGS_ID).first()
+    if client_id is None:
+        return None
+    row = (
+        db.query(ConfiguringAgentSettings)
+        .filter(ConfiguringAgentSettings.client_id == client_id)
+        .first()
+    )
     if row is None:
         return None
     return {"agent_provider": row.agent_provider, "agent_model": row.agent_model,
@@ -199,6 +206,21 @@ class SOPParseService:
 
     def _user_id(self) -> Optional[uuid.UUID]:
         return self.current_user.id if self.current_user else None
+
+    def resolve_llm(self) -> tuple[str, str, str]:
+        """(provider, model, key) for the uploader's client, bound at upload and
+        handed to the background task. No key: 400 before a job is created."""
+        client_id = self.current_user.client_id if self.current_user else None
+        settings = _read_agent_settings(self.db, client_id)
+        try:
+            return resolve_sop_parse_llm(_Settings(settings) if settings else None)
+        except NoProviderKey as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=redact_ids(f"Could not read the AI provider key: {exc}"),
+            ) from exc
 
     def create_job(
         self,
@@ -325,6 +347,7 @@ class SOPParseService:
         user_id: Optional[uuid.UUID] = None,
         client_id: Optional[uuid.UUID] = None,
         session_factory=None,
+        llm: Optional[tuple[str, str, str]] = None,
     ) -> None:
         """
         Background task: call Claude API, parse result, update job status.
@@ -338,6 +361,9 @@ class SOPParseService:
         Both sessions carry the requesting user's RLS context (user_id and
         client_id captured at request time), so the task can only see and
         write that client's jobs. No user: fail closed, touch nothing.
+
+        llm is the (provider, model, key) the upload request resolved for its
+        client. Without it, only that client's settings are read here.
         """
         from app.database import MissingRlsContext, background_session
 
@@ -351,10 +377,11 @@ class SOPParseService:
                     if not job:
                         return
                     repo.mark_processing(job)
-                    try:
-                        agent_settings = _read_agent_settings(db)
-                    except Exception:  # noqa: BLE001 - unreadable settings: use env keys
-                        agent_settings = None
+                    if llm is None:
+                        try:
+                            agent_settings = _read_agent_settings(db, client_id)
+                        except Exception:  # noqa: BLE001 - unreadable settings: use env keys
+                            agent_settings = None
                     db.commit()
                 except Exception:
                     db.rollback()
@@ -371,7 +398,7 @@ class SOPParseService:
         result: Optional[dict] = None
 
         try:
-            provider, model, api_key = resolve_sop_parse_llm(
+            provider, model, api_key = llm or resolve_sop_parse_llm(
                 _Settings(agent_settings) if agent_settings else None)
         except NoProviderKey as e:
             error_message = str(e)

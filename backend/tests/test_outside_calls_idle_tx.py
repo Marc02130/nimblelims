@@ -190,7 +190,7 @@ def test_agent_run_start_leaves_no_session_idle_in_transaction(real, monkeypatch
     Session, ids, engine, app_name = real
     from tests.test_configuring_agent_locks import PROVIDER
 
-    monkeypatch.setattr(svc, "_key_for_run", lambda _db: (PROVIDER, "test-key"))
+    monkeypatch.setattr(svc, "_key_for_run", lambda _db, _client_id: (PROVIDER, "test-key"))
     monkeypatch.setattr(svc, "_excerpt", lambda *_a, **_k: ["excerpt"])
     monkeypatch.setattr(svc, "_ready_documents", lambda *_a, **_k: 1)
     monkeypatch.delenv("CONFIGURING_AGENT_ASYNC", raising=False)

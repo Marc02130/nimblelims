@@ -32,7 +32,7 @@ PROVIDER = SimpleNamespace(agent_provider="xai", agent_model="grok-test-model")
 
 @pytest.fixture(autouse=True)
 def _no_live_provider(monkeypatch):
-    monkeypatch.setattr(svc, "_key_for_run", lambda _db: (PROVIDER, "test-key"))
+    monkeypatch.setattr(svc, "_key_for_run", lambda _db, _client_id: (PROVIDER, "test-key"))
     monkeypatch.setattr(svc, "_excerpt", lambda *_a, **_k: ["excerpt"])
     monkeypatch.setattr(svc, "_ready_documents", lambda *_a, **_k: 1)
 
@@ -670,7 +670,7 @@ def test_g6_failure_recounts_every_stop(db_session, admin, configuration, monkey
 
 # ---------------------------------------------------------------- G8 no writes on missing key
 
-def test_g8_missing_key_writes_no_settings_row(db_session, monkeypatch):
+def test_g8_missing_key_writes_no_settings_row(db_session, admin, monkeypatch):
     from fastapi import HTTPException
     from models.configuring_agent import ConfiguringAgentSettings
 
@@ -679,10 +679,10 @@ def test_g8_missing_key_writes_no_settings_row(db_session, monkeypatch):
     db_session.query(ConfiguringAgentSettings).delete()
     db_session.flush()
     with pytest.raises(HTTPException) as exc:
-        svc.models_for(db_session, "openai")
+        svc.models_for(db_session, admin, "openai")
     assert "OPENAI_API_KEY" in str(exc.value.detail)
     with pytest.raises(HTTPException):
-        _ORIG_KEY_FOR_RUN(db_session)
+        _ORIG_KEY_FOR_RUN(db_session, admin.client_id)
     assert db_session.new == set() or not any(isinstance(o, ConfiguringAgentSettings) for o in db_session.new)
     assert db_session.query(ConfiguringAgentSettings).count() == 0
 
