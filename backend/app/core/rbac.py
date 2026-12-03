@@ -332,6 +332,11 @@ def require_param_def_read(current_user: User = Depends(_param_def_permission)) 
     return current_user
 
 
+# Routing map reads: lab roles that run or configure work.
+# Must match the routing_map policy (0134). Step accepted-sample-type
+# reads stay on require_experiment_manage (0124).
+require_routing_read = require_any_permission(["config:edit", "experiment:manage"])
+
 # Role-based dependencies
 require_admin = require_role("Administrator")
 require_lab_manager = require_any_role(["Administrator", "Lab Manager"])

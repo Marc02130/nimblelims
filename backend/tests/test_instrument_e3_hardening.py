@@ -511,12 +511,12 @@ def test_reason_length_check_on_substitution(migrated_engine):
     clip_long_reasons_for_0120_downgrade(migrated_engine)
 
 
-def test_blank_current_user_id_guc_is_sentinel(migrated_engine):
+def test_blank_current_user_id_guc_is_null(migrated_engine):
     with migrated_engine.connect() as conn:
         conn.execute(text("RESET ROLE"))
         conn.execute(text("SELECT set_config('app.current_user_id', '', true)"))
         value = conn.execute(text("SELECT current_user_id()")).scalar()
-        assert str(value) == "00000000-0000-0000-0000-000000000000"
+        assert value is None
 
 
 def test_0117_revision_id_and_single_head():
@@ -592,7 +592,7 @@ def test_0119_revision_id_and_single_head():
     cfg.set_main_option("script_location", str(backend / "db/migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["0133_client_sample_id_scope"], heads
+    assert heads == ["0134_routing_read_policies"], heads
 
 
 def test_live_void_trigger_body_keeps_reason_lock_nbsp_and_final_void(migrated_engine):
