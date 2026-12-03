@@ -73,7 +73,8 @@ class TestLogin:
         )
         
         assert response.status_code == 401
-        assert "User account is inactive" in response.json()["detail"]
+        assert response.json()["detail"] == "Incorrect username or password"
+        assert response.headers.get("www-authenticate") == "Bearer"
 
 class TestEmailVerification:
     """Test email verification endpoint"""

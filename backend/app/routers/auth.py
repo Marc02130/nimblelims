@@ -2,6 +2,7 @@
 Authentication router for NimbleLims
 """
 from datetime import timedelta
+from typing import NoReturn
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
@@ -92,36 +93,31 @@ def login(
         .first()
     )
 
+    def refuse() -> NoReturn:
+        # Unknown usernames, wrong passwords, and inactive accounts must be
+        # indistinguishable, including through the lockout counter, so the
+        # response never confirms that a password matched.
+        locked = throttle.record_failure(attempt)
+        db.commit()
+        if locked:
+            throttle.check_allowed(attempt)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     if not user:
         logger.warning("User not found: %s", login_data.username)
-        locked = throttle.record_failure(attempt)
-        db.commit()
-        if locked:
-            throttle.check_allowed(attempt)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        refuse()
 
-    if not verify_password(login_data.password, user.password_hash):
+    password_ok = verify_password(login_data.password, user.password_hash)
+    if user.active is not True:
+        logger.warning("Login refused for inactive user: %s", login_data.username)
+        refuse()
+    if not password_ok:
         logger.warning("Password verification failed for user: %s", login_data.username)
-        locked = throttle.record_failure(attempt)
-        db.commit()
-        if locked:
-            throttle.check_allowed(attempt)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if not user.active:
-        logger.warning("Inactive user attempted login: %s", login_data.username)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is inactive",
-        )
+        refuse()
 
     # Upgrade legacy SHA256 hashes to bcrypt on successful login (S2)
     if needs_rehash(user.password_hash):

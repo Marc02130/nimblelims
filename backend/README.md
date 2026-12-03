@@ -128,10 +128,11 @@ Copyright (c) 2025 Marc Breneiser
 - `DELETE /users/{id}` - Delete user (admin)
 
 #### Roles & Permissions
-- `GET /roles` - List all active roles
+- `GET /roles` - List all active roles (admin, requires user:manage or config:edit)
 - `POST /roles` - Create role (admin, requires user:manage or config:edit)
 - `PATCH /roles/{id}` - Update role (admin)
 - `DELETE /roles/{id}` - Delete role (admin)
+- `GET /roles/{id}/permissions` - List a role's permissions (admin, requires user:manage or config:edit)
 - `PUT /roles/{id}/permissions` - Update role permissions (admin)
 - `GET /permissions` - List all permissions (admin)
 
