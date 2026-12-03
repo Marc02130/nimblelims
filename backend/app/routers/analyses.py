@@ -26,7 +26,11 @@ from app.schemas.asked_for import (
 )
 from app.services.asked_for_service import AskedForService
 from app.core.security import get_current_user, get_user_permissions
-from app.core.rbac import require_any_permission, require_config_edit
+from app.core.rbac import (
+    require_any_permission,
+    require_config_edit,
+    require_param_def_read,
+)
 from app.core.patch_fields import assign_updates, explicit_updates
 from uuid import UUID
 import logging
@@ -793,10 +797,13 @@ def delete_analysis_analyte_rule(
 @router.get("/{analysis_id}/param-defs", response_model=AnalysisParamDefsResponse)
 def get_analysis_param_defs(
     analysis_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_param_def_read),
     db: Session = Depends(get_db),
 ):
-    """Catalog of method params for an analysis. Empty list is the OOB path."""
+    """Catalog of method params for an analysis. Empty list is the OOB path.
+
+    Requires config:edit or test:assign. The Client role is refused.
+    """
     svc = AskedForService(db, current_user=current_user)
     rows = svc.list_param_defs(analysis_id)
     items = [AnalysisParamDefRead.model_validate(r) for r in rows]
