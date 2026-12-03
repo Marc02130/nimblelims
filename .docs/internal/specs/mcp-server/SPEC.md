@@ -50,11 +50,17 @@ Token resolution, first match wins:
 
 1. `Authorization` on this MCP request.
 2. Token stored by the `login` tool for this session.
-3. `NIMBLELIMS_ACCESS_TOKEN` in the process environment.
+3. `NIMBLELIMS_ACCESS_TOKEN` in the process environment, on stdio or a loopback `MCP_HOST` only.
 
-`login` calls `POST /auth/login` with `{ "username", "password" }` (`LoginResponse` in `backend/app/schemas/auth.py`). It stores `access_token` in memory and returns `username`, `role`, `permissions`, `must_change_password`, and `token_stored`. It does not return the token. `logout` calls `POST /auth/logout` (revokes the JWT `jti`) and drops the stored token. Logout does not delete lab data.
+`login` calls `POST /auth/login` with `{ "username", "password" }` (`LoginResponse` in `backend/app/schemas/auth.py`). It stores `access_token` in memory and returns `username`, `role`, `permissions`, `must_change_password`, and `token_stored`. It does not return the token. `logout` calls `POST /auth/logout` (revokes the JWT `jti`) and drops the stored token when it is the one revoked. Logout does not delete lab data.
 
-mcp 2.3 Streamable HTTP does not mint a session id for current clients. Without an `mcp-session-id` request header, `login` keeps one process-wide token. A caller who sends `Authorization` still wins over that stored token. Stdio uses a separate per-process slot. Do not share one HTTP process across users who must not share a token.
+Where the login token lives:
+
+- Stdio: one slot per process (one local client).
+- Streamable HTTP on the handshake protocol: the server-side connection of the session this server issued. The mcp 2.3 session manager mints the `mcp-session-id`, routes only requests carrying it to that connection, and answers 404 for unknown ids. The token ends with the session.
+- Streamable HTTP on 2026-07-28, or stateless HTTP: each request is a new connection with no server-issued session. `login` stores nothing, does not call the API, and returns `token_stored: false`. The caller sends `Authorization` on each request.
+
+No HTTP request falls back to a process-wide login token, and a client-sent `mcp-session-id` header is never used as a lookup key. `NIMBLELIMS_ACCESS_TOKEN` is ignored (with a startup warning) when HTTP binds a non-loopback address, because it would apply to every caller who sends no `Authorization`.
 
 On 401 from any route except login, the tool error is `token missing/expired; call login or refresh`. Login 401 is `login failed`. A missing token is the same expired-token error and does not call the backend.
 
@@ -148,7 +154,7 @@ Unit tests in `services/mcp/tests/` mock the API (respx). They check header forw
 | Item | Status |
 |---|---|
 | Long-lived API token / service account | Open. Not built. Needs a backend PR if Marc wants it |
-| Session id on Streamable HTTP | Open. mcp 2.3 does not mint one. Documented process-wide login slot |
+| Session id on Streamable HTTP | Decided. Login tokens bind to the server-issued session's connection. No process-wide HTTP slot. On 2026-07-28 and stateless HTTP, callers send `Authorization` |
 | Record `X-Client` in backend logs | Open. Follow-up. Header is sent now |
 | Prod profile stays off | Decided for this PR. Marc turns it on |
 | Users / roles as MCP tools | Deferred |

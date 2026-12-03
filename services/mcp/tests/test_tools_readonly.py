@@ -4,10 +4,12 @@ import secrets
 from pathlib import Path
 
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 import respx
+from mcp.server.connection import Connection
 from mcp.server.mcpserver.exceptions import ToolError
 
 from nimblelims_mcp.config import Settings
@@ -23,13 +25,47 @@ class Ctx:
         self.headers = headers
 
 
-def _server(*, read_only: bool, token: str | None = None):
+class SessionCtx(Ctx):
+    """A Streamable HTTP request routed to a connection the server created."""
+
+    def __init__(self, connection: Connection, headers=None):
+        super().__init__({} if headers is None else headers)
+        self.request_context = SimpleNamespace(session=SimpleNamespace(_connection=connection))
+
+
+def _issued_connection(session_id: str | None) -> Connection:
+    return Connection.for_loop(object(), session_id=session_id)
+
+
+def _server(
+    *,
+    read_only: bool,
+    token: str | None = None,
+    host: str = "127.0.0.1",
+    transport: str = "streamable-http",
+):
     return build_server(
         Settings(
             backend_base_url=BASE,
             read_only=read_only,
+            host=host,
             access_token=token,
+            transport=transport,
         )
+    )
+
+
+def _login_response(token: str) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "access_token": token,
+            "token_type": "bearer",
+            "username": "lab-tech",
+            "role": "Lab Technician",
+            "permissions": ["sample:read"],
+            "must_change_password": False,
+        },
     )
 
 
@@ -123,25 +159,60 @@ async def test_list_samples_and_results_paths():
     assert samples.calls[0].request.headers["authorization"] == "Bearer env-token"
 
 
+async def _call_ctx(server, name: str, ctx, arguments: dict | None = None):
+    tool = server._tool_manager.get_tool(name)
+    assert tool is not None, name
+    return await tool.run(arguments or {}, ctx, convert_result=False)
+
+
 @respx.mock
 async def test_login_stores_token_and_does_not_return_it():
-    respx.post(f"{BASE}/auth/login").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "access_token": "session-token",
-                "token_type": "bearer",
-                "username": "lab-tech",
-                "role": "Lab Technician",
-                "permissions": ["sample:read"],
-                "must_change_password": False,
-            },
-        )
-    )
+    respx.post(f"{BASE}/auth/login").mock(return_value=_login_response("session-token"))
     me = respx.get(f"{BASE}/auth/me").mock(
         return_value=httpx.Response(200, json={"username": "lab-tech"})
     )
+    server = _server(read_only=True, transport="stdio")
+    password = secrets.token_urlsafe(16)
+    logged_in = await _call(
+        server,
+        "login",
+        {"username": "lab-tech", "password": password},
+    )
+    assert logged_in["token_stored"] is True
+    assert "access_token" not in logged_in
+    assert password not in str(logged_in)
+    await _call(server, "whoami", {})
+    assert me.calls[0].request.headers["authorization"] == "Bearer session-token"
+
+
+@respx.mock
+async def test_request_authorization_overrides_the_stored_token():
+    respx.post(f"{BASE}/auth/login").mock(return_value=_login_response("stored-token"))
+    me = respx.get(f"{BASE}/auth/me").mock(return_value=httpx.Response(200, json={"username": "other"}))
     server = _server(read_only=True)
+    connection = _issued_connection("issued-session")
+    password = secrets.token_urlsafe(16)
+    logged_in = await _call_ctx(
+        server,
+        "login",
+        SessionCtx(connection),
+        {"username": "admin", "password": password},
+    )
+    assert logged_in["token_stored"] is True
+    assert password not in str(logged_in)
+    await _call_ctx(
+        server,
+        "whoami",
+        SessionCtx(connection, {"Authorization": "Bearer caller-token"}),
+    )
+    assert me.calls[0].request.headers["authorization"] == "Bearer caller-token"
+
+
+@respx.mock
+async def test_http_login_without_an_issued_session_stores_nothing():
+    login = respx.post(f"{BASE}/auth/login").mock(return_value=_login_response("session-token"))
+    me = respx.get(f"{BASE}/auth/me").mock(return_value=httpx.Response(200, json={}))
+    server = _server(read_only=True, host="0.0.0.0")
     password = secrets.token_urlsafe(16)
     logged_in = await _call(
         server,
@@ -149,43 +220,90 @@ async def test_login_stores_token_and_does_not_return_it():
         {"username": "lab-tech", "password": password},
         headers={},
     )
-    assert logged_in["token_stored"] is True
-    assert "access_token" not in logged_in
-    assert password not in str(logged_in)
-    await _call(server, "whoami", {}, headers={})
-    assert me.calls[0].request.headers["authorization"] == "Bearer session-token"
+    assert logged_in["token_stored"] is False
+    assert not login.called
+    with pytest.raises(ToolError, match="token missing/expired; call login or refresh"):
+        await _call(server, "whoami", {}, headers={})
+    with pytest.raises(ToolError, match="token missing/expired; call login or refresh"):
+        await _call(server, "whoami", {}, headers=None)
+    assert not me.called
 
 
 @respx.mock
-async def test_request_authorization_overrides_the_stored_token():
-    respx.post(f"{BASE}/auth/login").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "access_token": "stored-token",
-                "username": "admin",
-                "role": "Admin",
-                "permissions": [],
-            },
-        )
-    )
-    me = respx.get(f"{BASE}/auth/me").mock(return_value=httpx.Response(200, json={"username": "other"}))
-    server = _server(read_only=True)
-    password = secrets.token_urlsafe(16)
-    logged_in = await _call(
+async def test_http_login_is_bound_to_the_issued_session_connection():
+    respx.post(f"{BASE}/auth/login").mock(return_value=_login_response("session-token"))
+    me = respx.get(f"{BASE}/auth/me").mock(return_value=httpx.Response(200, json={}))
+    server = _server(read_only=True, host="0.0.0.0")
+    mine = _issued_connection("issued-a")
+    logged_in = await _call_ctx(
         server,
         "login",
-        {"username": "admin", "password": password},
-        headers={},
+        SessionCtx(mine),
+        {"username": "lab-tech", "password": secrets.token_urlsafe(16)},
     )
-    assert password not in str(logged_in)
-    await _call(
+    assert logged_in["token_stored"] is True
+    await _call_ctx(server, "whoami", SessionCtx(mine))
+    assert me.calls[0].request.headers["authorization"] == "Bearer session-token"
+
+    others = [
+        SessionCtx(_issued_connection("issued-b")),
+        SessionCtx(_issued_connection(None), {"mcp-session-id": "issued-a"}),
+        Ctx({"mcp-session-id": "issued-a"}),
+        Ctx({}),
+    ]
+    for ctx in others:
+        with pytest.raises(ToolError, match="token missing/expired; call login or refresh"):
+            await _call_ctx(server, "whoami", ctx)
+    assert me.call_count == 1
+
+
+@respx.mock
+async def test_logout_drops_only_the_token_it_revoked():
+    respx.post(f"{BASE}/auth/login").mock(return_value=_login_response("session-token"))
+    logout = respx.post(f"{BASE}/auth/logout").mock(
+        return_value=httpx.Response(200, json={"message": "Logged out"})
+    )
+    me = respx.get(f"{BASE}/auth/me").mock(return_value=httpx.Response(200, json={}))
+    server = _server(read_only=True, host="0.0.0.0")
+    connection = _issued_connection("issued-a")
+    await _call_ctx(
         server,
-        "whoami",
-        {},
-        headers={"Authorization": "Bearer caller-token"},
+        "login",
+        SessionCtx(connection),
+        {"username": "lab-tech", "password": secrets.token_urlsafe(16)},
     )
-    assert me.calls[0].request.headers["authorization"] == "Bearer caller-token"
+    await _call_ctx(
+        server,
+        "logout",
+        SessionCtx(connection, {"Authorization": "Bearer caller-token"}),
+    )
+    assert logout.calls[0].request.headers["authorization"] == "Bearer caller-token"
+    await _call_ctx(server, "whoami", SessionCtx(connection))
+    assert me.calls[0].request.headers["authorization"] == "Bearer session-token"
+
+    await _call_ctx(server, "logout", SessionCtx(connection))
+    assert logout.calls[1].request.headers["authorization"] == "Bearer session-token"
+    with pytest.raises(ToolError, match="token missing/expired; call login or refresh"):
+        await _call_ctx(server, "whoami", SessionCtx(connection))
+
+
+@respx.mock
+async def test_env_token_only_on_stdio_or_a_loopback_bind():
+    me = respx.get(f"{BASE}/auth/me").mock(return_value=httpx.Response(200, json={}))
+    for host in ("0.0.0.0", "::", "10.0.0.5", "lims.example"):
+        server = _server(read_only=True, token="env-token", host=host)
+        with pytest.raises(ToolError, match="token missing/expired; call login or refresh"):
+            await _call(server, "whoami", {}, headers={})
+    assert not me.called
+    for host, transport in (
+        ("127.0.0.1", "streamable-http"),
+        ("localhost", "streamable-http"),
+        ("::1", "streamable-http"),
+        ("0.0.0.0", "stdio"),
+    ):
+        server = _server(read_only=True, token="env-token", host=host, transport=transport)
+        await _call(server, "whoami", {}, headers={})
+        assert me.calls[-1].request.headers["authorization"] == "Bearer env-token"
 
 
 @respx.mock
