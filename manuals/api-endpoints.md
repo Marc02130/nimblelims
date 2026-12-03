@@ -1933,9 +1933,10 @@ Tables (migrations `0047` + `0051`): `eln_process_definitions`, `eln_process_def
 - `GET /eln-process-definitions` — List (`active`, `page`, `size`).
 - `POST /eln-process-definitions` — Create with ordered typed steps (`step_kind`: `eln_experiment` \| `lims_run`).
 - `GET /eln-process-definitions/{id}` — Detail with steps.
-- `PATCH /eln-process-definitions/{id}` — Update name/description/active.
-- `POST /eln-process-definitions/{id}/steps` — Append definition step.
+- `PATCH /eln-process-definitions/{id}` — Update name/description/active. Also requires **`config:edit`** (shared lab catalog, like analyses).
+- `POST /eln-process-definitions/{id}/steps` — Append definition step. Also requires **`config:edit`**.
 - `POST /eln-process-definitions/{id}/instantiate` — Snapshot steps into a process instance (optional `name`, `sample_ids`).
+- RLS (`0125`): lab roles read every definition. Updating or deleting a definition or its steps needs Administrator or `config:edit`. A lab role may insert only a definition it creates, and steps only into a definition it created.
 
 **Process instances**
 - `GET /eln-processes` — List (`active`, `mine`, `page`, `size`). Returns step/sample counts + `process_definition_id`.
