@@ -16,8 +16,12 @@ from app.schemas.user import (
     PermissionCreate,
     PermissionUpdate,
 )
-from app.core.security import get_current_user
-from app.core.rbac import require_any_permission
+from app.core.security import get_current_user, get_user_permissions
+from app.core.rbac import (
+    ensure_role_names_within_caller,
+    require_any_permission,
+    role_permission_names,
+)
 from app.core.patch_fields import explicit_updates
 from uuid import UUID
 
@@ -46,8 +50,11 @@ def create_role(
 ):
     """
     Create a new role.
-    Requires user:manage or config:edit permission.
+    Requires user:manage or config:edit permission. A role name that grants
+    access by name (e.g. Administrator) needs a caller whose role is at least that.
     """
+    ensure_role_names_within_caller(current_user, [role_data.name])
+
     # Check for unique name
     existing_role = db.query(Role).filter(Role.name == role_data.name).first()
     if existing_role:
@@ -79,9 +86,10 @@ def update_role(
 ):
     """
     Update a role.
-    Requires user:manage or config:edit permission.
+    Requires user:manage or config:edit permission. A role whose current or new
+    name grants access by name needs a caller whose role is at least that.
     """
-    role = db.query(Role).filter(Role.id == role_id).first()
+    role = db.query(Role).filter(Role.id == role_id).with_for_update().first()
     if not role:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -89,6 +97,7 @@ def update_role(
         )
     
     updates = explicit_updates(role_data, role, refuse_null={"active"})
+    ensure_role_names_within_caller(current_user, [role.name, updates.get("name")])
     if "name" in updates and updates["name"] != role.name:
         existing_role = db.query(Role).filter(Role.name == updates["name"]).first()
         if existing_role:
@@ -122,12 +131,13 @@ def delete_role(
     Requires user:manage or config:edit permission.
     Fails if role is assigned to any users.
     """
-    role = db.query(Role).filter(Role.id == role_id).first()
+    role = db.query(Role).filter(Role.id == role_id).with_for_update().first()
     if not role:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Role not found"
         )
+    ensure_role_names_within_caller(current_user, [role.name])
     
     # Check if role is assigned to any users
     users_with_role = db.query(User).filter(User.role_id == role_id, User.active == True).count()
@@ -177,9 +187,10 @@ def update_role_permissions(
 ):
     """
     Update permissions for a role.
-    Requires user:manage or config:edit permission.
+    Requires user:manage or config:edit permission. Every permission the
+    replacement adds must already be held by the caller.
     """
-    role = db.query(Role).filter(Role.id == role_id).first()
+    role = db.query(Role).filter(Role.id == role_id).with_for_update().first()
     if not role:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -197,20 +208,29 @@ def update_role_permissions(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="One or more permission IDs are invalid"
         )
+
+    held = set(get_user_permissions(current_user, db))
+    added = {perm.name for perm in permissions} - role_permission_names(db, role.id)
+    beyond = added - held
+    if beyond:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot grant permissions you do not hold: " + ", ".join(sorted(beyond)),
+        )
     
     # Clear existing permissions
-    db.execute(role_permissions.delete().where(role_permissions.c.role_id == role_id))
+    db.execute(role_permissions.delete().where(role_permissions.c.role_id == role.id))
     
     # Add new permissions
-    for perm_id in permissions_data.permission_ids:
-        db.execute(role_permissions.insert().values(role_id=role_id, permission_id=perm_id))
+    for perm in permissions:
+        db.execute(role_permissions.insert().values(role_id=role.id, permission_id=perm.id))
     
     role.modified_by = current_user.id
     db.commit()
     
     # Return updated permissions
     updated_permissions = db.query(Permission).join(role_permissions).filter(
-        role_permissions.c.role_id == role_id,
+        role_permissions.c.role_id == role.id,
         Permission.active == True
     ).all()
     

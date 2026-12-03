@@ -79,7 +79,7 @@ _ALLOWED: tuple[tuple[str, re.Pattern[str], str, str, str], ...] = (
     ("PATCH", re.compile(r"^/v1/experiment-templates/[^/]+$"), "other", "experiment:manage", "experiment_template"),
     ("POST", re.compile(r"^/containers/types$"), "other", "config:edit", "container_type"),
     ("POST", re.compile(r"^/v1/sample-type-transitions$"), "other", "config:edit", "sample_type_transition"),
-    ("PATCH", re.compile(r"^/users/[^/]+$"), "other", "config:edit", "user_role"),
+    ("PATCH", re.compile(r"^/users/[^/]+$"), "other", "user:manage", "user_role"),
     ("PUT", re.compile(r"^/roles/[^/]+/permissions$"), "other", "config:edit", "role_permissions"),
     # D-5 (UAT 06c630b): a measured result (Qubit concentration) lives on an
     # analyte of an analysis, recorded on the DNA sample's test (SPEC §11 item 5).

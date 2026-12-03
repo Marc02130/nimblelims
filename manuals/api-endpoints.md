@@ -1496,17 +1496,21 @@ List all users with optional filtering.
 ### POST /users
 Create a new user.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` permission. `config:edit` is not enough.
+
+The new user's role must not carry access the caller lacks: every permission on it must be one the caller holds, and its name must not rank above the caller's role name (Administrator > Lab Manager > Lab Technician > Client; other names rank lowest). A caller outside the System client who is not an Administrator may only create users in their own client. Otherwise **403**.
 
 ### PATCH /users/{id}
 Update a user.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` permission. `config:edit` is not enough.
+
+The same rule applies to the account being changed (its current role and client) and to any new `role_id` or `client_id`. This covers every field, including `password` and `email`, so a manager cannot reset or redirect the login of an account with more access than their own. Nothing is written unless every check passes. A password set here bumps the user's password epoch and requires a change at next login.
 
 ### DELETE /users/{id}
 Soft-delete a user.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` permission, and the account must not carry access the caller lacks (same rule as PATCH).
 
 ## Roles
 
@@ -1516,22 +1520,22 @@ List all active roles.
 ### POST /roles
 Create a new role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` or `config:edit` permission. The names Administrator, Lab Manager, Lab Technician, and Client grant access by name (route guards and RLS). Creating a role with one of them requires a caller whose role ranks at least as high; otherwise **403**.
 
 ### PATCH /roles/{id}
 Update a role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` or `config:edit` permission. Changing a role whose current or new name is one of the names above requires a caller whose role ranks at least as high; otherwise **403**.
 
 ### DELETE /roles/{id}
 Soft-delete a role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH.
 
 ### PUT /roles/{id}/permissions
 Update permissions for a role.
 
-**Requires:** `user:manage` or `config:edit` permission
+**Requires:** `user:manage` or `config:edit` permission. Every permission the replacement adds to the role must already be held by the caller; otherwise **403** `Cannot grant permissions you do not hold: ...`. Removing permissions, or keeping ones the role already has, is not restricted.
 
 **Request:**
 ```json
