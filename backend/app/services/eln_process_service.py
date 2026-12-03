@@ -227,13 +227,13 @@ class ELNProcessService:
         definition_id: UUID,
         data: ELNProcessDefinitionStepCreate,
     ):
-        self.get_definition(definition_id)
-        steps = self.repo.list_definition_steps(definition_id)
+        definition = self.get_definition(definition_id)
+        steps = self.repo.list_definition_steps(definition.id)
         order = data.sort_order if data.sort_order is not None else len(steps)
-        self._add_definition_step(definition_id, data, order)
+        self._add_definition_step(definition.id, data, order)
         if self.auto_commit:
             self.db.commit()
-        return self.get_definition(definition_id)
+        return self.get_definition(definition.id)
 
     def instantiate_from_definition(
         self,
