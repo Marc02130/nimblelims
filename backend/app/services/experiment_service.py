@@ -722,12 +722,23 @@ class ExperimentService:
                 eligible_total=sum(1 for s in samples_out if s.eligible),
             )
 
-        # Fallback: client_sample_id or sample name
-        sample = (
+        # Fallback: client_sample_id or sample name. client_sample_id is unique
+        # per project, so one caller can see it on several samples.
+        by_client_id = (
             self.db.query(Sample)
             .filter(Sample.client_sample_id == barcode, Sample.active == True)  # noqa: E712
-            .first()
+            .limit(2)
+            .all()
         )
+        if len(by_client_id) > 1:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"More than one sample has client sample ID {barcode}. "
+                    "Scan the tube barcode instead."
+                ),
+            )
+        sample = by_client_id[0] if by_client_id else None
         if not sample:
             sample = (
                 self.db.query(Sample)

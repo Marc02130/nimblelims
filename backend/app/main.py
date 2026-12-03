@@ -176,11 +176,10 @@ async def _lab_timezone_unset(_request: Request, exc: LabTimezoneUnset):
 async def _unique_violation_is_409(request: Request, exc: IntegrityError):
     """Fallback: any unhandled unique violation is a 409, never a 500."""
     from fastapi.responses import JSONResponse
-    from app.core.db_errors import is_unique_violation
+    from app.core.db_errors import unique_conflict
 
-    if is_unique_violation(exc):
-        return JSONResponse(status_code=409, content={"detail": "That record already exists."})
-    return JSONResponse(status_code=400, content={"detail": "The change conflicts with existing data."})
+    error = unique_conflict(exc)
+    return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
 
 @app.exception_handler(OperationalError)

@@ -56,7 +56,7 @@ Results-entry API/UI as ship blocker; aliquot/derivative; intake-profile engine;
 | `sample_type`, `matrix`, `status` | Required FKs → `list_entries`; status written as Available for Testing |
 | `project_id` | Required (**CORE**) |
 | `received_date` | Set on receive (**CORE**) |
-| `client_sample_id` | Optional unique |
+| `client_sample_id` | Optional; unique within the project |
 | `temperature` | Optional; nullable if not already |
 | `parent_sample_id` | Null at intake; set on derivatives later |
 | `qc_type`, `specimen_biotype_id` | Optional / list-backed — **not** on CORE receive body |

@@ -147,7 +147,9 @@ def test_instant_columns_round_trip(migrated_engine) -> None:
         with migrated_engine.connect() as conn:
             _assert_counts_after_later_migrations(before_counts, _counts(conn))
             assert _names(conn, _trigger_sql(), "samples") == before_triggers
-            assert _names(conn, _index_sql(), "samples") == before_indexes
+            assert set(_names(conn, _index_sql(), "samples")) == _indexes_after_later_migrations(
+                before_indexes
+            )
             assert _names(conn, _policy_sql(), "samples") == before_policies
             assert _column_default(conn, "users", "created_at") == before_default
             _assert_catalog(conn, instants_are_aware=True)
@@ -330,6 +332,13 @@ def _typed(conn, data_type: str) -> set[str]:
         {"data_type": data_type},
     )
     return {f"{table}.{column}" for table, column in rows}
+
+
+def _indexes_after_later_migrations(before: list[str]) -> set[str]:
+    """0133 replaces the lab-wide client_sample_id index with a per-project one."""
+    after = set(before) - {"idx_samples_client_sample_id"}
+    after.add("idx_samples_project_client_sample_id")
+    return after
 
 
 def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:

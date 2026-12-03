@@ -37,7 +37,7 @@ Bulk UI cases in `uat-bulk-enhancements.md` are retired. Score the API only.
 
 | Step | Action | Expected result | Result |
 |------|--------|-----------------|--------|
-| 3.1 | `POST /samples/bulk-accession` two samples (shared type/matrix/project + unique names/containers). | **200**. Both rows **Available for Testing**, not Received. | **Pass** |
+| 3.1 | `POST /samples/bulk-accession` two samples (shared type/matrix/project + unique names/containers). | **201** (the endpoint returned 200 when this step was signed). Both rows **Available for Testing**, not Received. | **Pass** |
 
 ## 4. Process assign does not promote
 

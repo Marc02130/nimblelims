@@ -150,6 +150,7 @@ Create a new sample.
 - **`sample_type` required** (sticky); matrix is not part of intake (`samples.matrix` nullable)
 - **`container_type_id` required** — active **1×1** type only (`rows=1` and `columns=1`); plates / multi-well → **400**
 - `samples.name` from name template; each barcode → `containers.name` (409 on collision, full rollback)
+- `client_sample_id` is unique within the project. One already on a sample the caller can see → **409** `client_sample_id already exists`. Any other unique collision, such as a barcode on a container the caller cannot see, → **409** `That record already exists.`, which names no field, value, or index
 - Status → **Available for Testing**; `received_date` set
 - Same container type applied to all vessels on the call
 - CORE creates **zero Tests** and **zero Results**. Omit `analysis_ids` or send `[]`. Non-empty `analysis_ids` → **422** before the receive transaction (refuse, do not ignore, do not mint). Do **not** send `analysis_param_defs` or asked-for on this call. **Requested analysis** is a separate, later call — `POST /v1/asked-for` ([asked-for.md](asked-for.md)) — not a follow-up the receive client is expected to chain; it still creates zero Tests and does not start work.
@@ -296,9 +297,9 @@ Bulk accession multiple samples with common fields and unique per-sample data (U
 }
 ```
 
-**Response:** List of created samples
+**Response:** **201** with the list of created samples
 
-**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction.
+**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction. A name, container name, or `client_sample_id` already on a row the caller can see → **400** naming it. `client_sample_id` is unique within the project. Any other unique collision → **409** `That record already exists.`
 
 ### GET /samples/{id}
 Get a specific sample by ID.

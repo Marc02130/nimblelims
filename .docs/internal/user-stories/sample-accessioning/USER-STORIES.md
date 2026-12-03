@@ -68,7 +68,7 @@ Priority: Medium | Estimate: 8 points
     - `samples.name` is the lab sample ID, **system-assigned** from the existing name template/sequence. Tech does **not** type it. Receive screen has **no sample-ID field**.  
     - `containers.name` is the scanned (or typed) tube barcode. Duplicate scan → HTTP 409 on the container only.  
     - `samples.name` 409 only if the generated sample ID itself collides.  
-  - Submitter/external ID stored as-is in existing `client_sample_id` (optional; unique if present). Never mutated into the sample ID or barcode.  
+  - Submitter/external ID stored as-is in existing `client_sample_id` (optional; unique within the project if present). Never mutated into the sample ID or barcode.  
   - Receipt **datetime** stored in existing `received_date` (not encoded in either identifier).  
   - Lookup is scan the tube. Mix-up is unacceptable if receive or lookup makes the tech hunt or type the sample ID.  
   - Aliquot later (not atomic-receive): another container + contents row on the **same** sample (new barcode, same sample ID).  

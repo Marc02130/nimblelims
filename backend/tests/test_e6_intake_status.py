@@ -148,7 +148,7 @@ class TestE6IntakeStatus:
             },
             headers=headers,
         )
-        assert r.status_code == 200, r.text
+        assert r.status_code == 201, r.text
         body = r.json()
         assert len(body) == 1
         assert body[0]["status"] == str(intake_seed["available"].id)

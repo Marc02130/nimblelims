@@ -60,7 +60,7 @@ Decision log for SOP-derived requirements (Issues #22–#26). Tracks questions t
 - `samples.name` = lab sample ID, **system-assigned** from the existing name template/sequence. Tech does not type it. Receive screen has no sample-ID field.
 - `containers.name` = scanned (or typed) tube barcode. Duplicate scan → 409 on the container only.
 - `samples.name` 409 only if the generated sample ID itself collides.
-- External ID stays in existing `client_sample_id` (optional; unique if present).
+- External ID stays in existing `client_sample_id` (optional; unique within the project if present, so another client's id never conflicts).
 - Receipt datetime stays in existing `received_date`.
 
 User-entered lab_id (old provisional Q3) is **retracted** with Lab Ops L1.

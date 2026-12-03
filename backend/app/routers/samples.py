@@ -29,7 +29,12 @@ from app.core.patch_fields import explicit_updates
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from app.core.db_errors import commit_or_409, constraint_name, is_unique_violation
+from app.core.db_errors import (
+    commit_or_409,
+    constraint_name,
+    is_unique_violation,
+    unique_conflict,
+)
 from app.core.lab_time import days_from_today, resolve_lab_timezone
 
 SAMPLE_UNIQUE = {
@@ -880,7 +885,11 @@ def accession_sample(
         )
 
 
-@router.post("/bulk-accession", response_model=List[SampleResponse])
+@router.post(
+    "/bulk-accession",
+    response_model=List[SampleResponse],
+    status_code=status.HTTP_201_CREATED,
+)
 def bulk_accession_samples(
     bulk_data: BulkSampleAccessioningRequest,
     current_user: User = Depends(require_sample_create),
@@ -1201,6 +1210,9 @@ def bulk_accession_samples(
         
         return [SampleResponse.model_validate(sample) for sample in created_samples]
         
+    except IntegrityError as exc:
+        db.rollback()
+        raise unique_conflict(exc) from exc
     except Exception as e:
         # Rollback on any error
         db.rollback()

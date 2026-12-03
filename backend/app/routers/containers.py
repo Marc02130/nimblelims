@@ -3,7 +3,9 @@ Containers router for NimbleLims
 """
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from app.core.db_errors import unique_conflict
 from app.database import get_db
 from models.container import Container, ContainerType, Contents
 from models.user import User
@@ -250,6 +252,12 @@ def create_container(
             # Fallback to UUID if generation fails
             import uuid
             container_name = str(uuid.uuid4())
+
+    if db.query(Container.id).filter(Container.name == container_name).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Container with name '{container_name}' already exists. Please use a different name."
+        )
     
     # Create container
     container = Container(
@@ -271,16 +279,10 @@ def create_container(
     try:
         db.commit()
         db.refresh(container)
-    except Exception as e:
+    except IntegrityError as e:
         db.rollback()
-        # Check if it's a unique constraint violation (duplicate name)
-        if "duplicate key value violates unique constraint" in str(e).lower() or "unique" in str(e).lower():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Container with name '{container_name}' already exists. Please use a different name."
-            )
-        # Re-raise other exceptions
-        raise
+        # The lookup above sees only containers RLS lets this caller read.
+        raise unique_conflict(e) from e
     
     return ContainerResponse.model_validate(container)
 
