@@ -376,9 +376,9 @@ class TestTestStatusManagement:
         db_session.add(test)
         db_session.commit()
         
-        # Create new status
+        # The status route accepts only entries on the test_status list.
         new_status = ListEntry(
-            list_id=scratch_list_id(db_session),
+            list_id=test_data["test_status"].list_id,
             name="In Analysis",
             description="Test in analysis status"
         )

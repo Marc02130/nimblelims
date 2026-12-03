@@ -132,7 +132,7 @@ The three-step `/accessioning` wizard is **removed**. `/accessioning` redirects 
 
 **Status Transitions**:
 - Sample status can be updated (e.g., "Received" → "Reviewed" → "In Testing")
-- Test status can be updated (e.g., "In Process" → "Complete")
+- Test status can be updated (e.g., "In Process" → "In Analysis"). The status must be an entry on the `test_status` list (otherwise **400**). Moving a test to "Complete" or setting or changing its review date through `POST /tests/`, `PATCH /tests/{id}`, or `PATCH /tests/{id}/status` also requires `result:review` (otherwise **403**). `PATCH /tests/{id}/status` records the signed-in user as the technician. The review action is `PATCH /tests/{id}/review`.
 - Container metadata can be updated (name, type, concentration)
 
 **Error Handling**:
