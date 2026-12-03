@@ -106,7 +106,7 @@ Partial unique index: `(sample_id, analysis_id) WHERE status <> 'cancelled'`.
 
 `AskedForService.list` (`GET /asked-for`): must **dual-belt `has_project_access`** (same as create), **not RLS-only**. Filter every returned row by project access before respond.
 
-`analysis_param_defs` RLS may be any logged-in user; mutate stays `config:edit` in the router.
+`analysis_param_defs` RLS may be any logged-in user; mutate stays `config:edit` in the router. **Superseded by `0124_param_def_read_policy`:** read now needs admin, or a non-Client role with `config:edit` or `test:assign`, in both the router and RLS. RLS writes need `config:edit` / admin.
 
 P1 **does not** call routing (table may not exist yet). Type × analysis eligibility is **P2 (L2)**, not this PR.
 

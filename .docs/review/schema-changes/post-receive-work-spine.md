@@ -3,7 +3,7 @@
 **Feature / cycle:** post-receive work spine  
 **Phases covered:** P1 (asked-for) required this cycle; P2 tables specified so architecture can Accept the spine; P3 none; P4 additive FKs; P5 none  
 **Status:** Draft for architecture review  
-**Alembic revisions:** `0072_asked_for_p1` (P1: `analysis_param_defs` + `asked_for`); `0073_routing_work_orders_p2` (P2: `routing_map`, `work_orders`, step accepted types, nullable LimsRun templates + `analysis_id`, `tests.asked_for_params`); `0074_p2_uat_visibility_publish`; `0075_wo7_freeze_route_position` (`eln_processes.work_order_route_position`); `0076_route_analysis_from_lims_runs` (drop gist on map analysis+type+TAT); `0077_process_assignment_container` (`eln_process_samples.container_id`)  
+**Alembic revisions:** `0072_asked_for_p1` (P1: `analysis_param_defs` + `asked_for`); `0073_routing_work_orders_p2` (P2: `routing_map`, `work_orders`, step accepted types, nullable LimsRun templates + `analysis_id`, `tests.asked_for_params`); `0074_p2_uat_visibility_publish`; `0075_wo7_freeze_route_position` (`eln_processes.work_order_route_position`); `0076_route_analysis_from_lims_runs` (drop gist on map analysis+type+TAT); `0077_process_assignment_container` (`eln_process_samples.container_id`); `0124_param_def_read_policy` (`analysis_param_defs` read needs a lab grant)  
 **Requirements:** [`.docs/review/requirements/post-receive-work-spine.md`](../requirements/post-receive-work-spine.md)  
 **Tech sketch:** [`.docs/review/tech-sketch/post-receive-work-spine.md`](../tech-sketch/post-receive-work-spine.md)
 
@@ -65,7 +65,7 @@ No Postgres ENUM. Text + check. Status lists may also seed `list_entries` if the
 |-------|----------------|
 | `asked_for` | USING/WITH CHECK via sample.project access (mirror `tests`) |
 | `work_orders` | same |
-| `analysis_param_defs` | read: authenticated; write: config:edit / admin |
+| `analysis_param_defs` | read: admin, or a non-Client role holding config:edit or test:assign (`has_param_def_read`); write: config:edit / admin. `0124_param_def_read_policy` (after `0123_login_throttle_by_source`) replaced the 0072 `FOR ALL` policy, which let any session read and write because `current_user_id()` never returns NULL. `GET /analyses/{id}/param-defs` uses the same rule (`require_param_def_read`) |
 | `routing_map` | read: authenticated lab roles; write: config:edit / admin |
 | `eln_process_definition_step_accepted_sample_types` | same as process definitions (config write; lab read) |
 

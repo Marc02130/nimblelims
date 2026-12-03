@@ -115,6 +115,25 @@ P1 records **requested analysis + TAT**. It does **not** assign a Test, mint a T
 
 **Verified holds:** `POST /samples/receive` with non-empty `analysis_ids` → **422** “analysis_ids must be empty for Atomic Receive CORE”. No refuse barcode row.
 
+## AC-P1-5 — Method-param catalog needs a lab grant (`0124`)
+
+**Result:** Not yet run
+
+**Precondition:** an analysis (for example ELISA) has at least one param def saved by an admin through `PUT /api/v1/analyses/{id}/param-defs`.
+
+**Steps**
+1. As `client` (or `david-cro`), `GET /api/analyses` and copy the ELISA id.
+2. As the same user, `GET /api/analyses/{id}/param-defs`.
+3. As `lab-tech` (`test:assign`) and as a `config:edit` user, repeat step 2.
+4. As `lab-tech`, open `/asked-for` → **Record requested analysis** → pick ELISA.
+
+**Expect**
+- Step 2: **403** “Client role cannot read method parameters”. No param key, unit, or allowed value in the body. The seed Client role still holds `test:assign`; that does not grant this read.
+- A user whose role has neither `config:edit` nor `test:assign` (for example `sample:read` only) also gets **403**.
+- Step 3: **200** with only that analysis’s defs.
+- Step 4: the Method params block still lists the ELISA defs.
+- RLS: as `lims_app` with `app.current_user_id` set to the Client user (or blank), `SELECT` from `analysis_param_defs` returns no rows and `INSERT` is refused.
+
 ---
 
 ## Out of scope this stamp (P1)
