@@ -138,10 +138,12 @@ step_types_router = APIRouter(
 def get_step_accepted_types(
     definition_id: UUID,
     step_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_experiment_manage),
     db: Session = Depends(get_db),
 ):
-    ids = _svc(db, user).list_step_accepted_types(step_id)
+    ids = _svc(db, user).read_definition_step_accepted_types(
+        definition_id, step_id
+    )
     return StepAcceptedSampleTypesResponse(
         step_id=step_id, sample_type_ids=ids, count=len(ids)
     )
