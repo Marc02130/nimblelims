@@ -16,7 +16,7 @@ from app.schemas.user import (
     PermissionCreate,
     PermissionUpdate,
 )
-from app.core.security import get_current_user, get_user_permissions
+from app.core.security import get_user_permissions
 from app.core.rbac import (
     ensure_role_names_within_caller,
     require_any_permission,
@@ -157,11 +157,19 @@ def delete_role(
 @router.get("/{role_id}/permissions", response_model=List[PermissionResponse])
 def get_role_permissions(
     role_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_any_permission(
+            ["user:manage", "config:edit"],
+            detail="Not permitted to read role permissions",
+        )
+    ),
     db: Session = Depends(get_db)
 ):
     """
     Get all permissions for a role.
+    Requires user:manage or config:edit, the same gate as the role and
+    permission lists (S13). The 403 names no permissions, so a refused
+    caller learns nothing about the role's permission set.
     """
     role = db.query(Role).filter(Role.id == role_id).first()
     if not role:
