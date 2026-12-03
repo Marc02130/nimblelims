@@ -2,7 +2,8 @@
 Authentication router for NimbleLims
 """
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from typing import NoReturn
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from app.database import get_db
@@ -92,36 +93,31 @@ def login(
         .first()
     )
 
+    def refuse() -> NoReturn:
+        # Unknown usernames, wrong passwords, and inactive accounts must be
+        # indistinguishable, including through the lockout counter, so the
+        # response never confirms that a password matched.
+        locked = throttle.record_failure(attempt)
+        db.commit()
+        if locked:
+            throttle.check_allowed(attempt)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     if not user:
         logger.warning("User not found: %s", login_data.username)
-        locked = throttle.record_failure(attempt)
-        db.commit()
-        if locked:
-            throttle.check_allowed(attempt)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        refuse()
 
-    if not verify_password(login_data.password, user.password_hash):
+    password_ok = verify_password(login_data.password, user.password_hash)
+    if user.active is not True:
+        logger.warning("Login refused for inactive user: %s", login_data.username)
+        refuse()
+    if not password_ok:
         logger.warning("Password verification failed for user: %s", login_data.username)
-        locked = throttle.record_failure(attempt)
-        db.commit()
-        if locked:
-            throttle.check_allowed(attempt)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if not user.active:
-        logger.warning("Inactive user attempted login: %s", login_data.username)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is inactive",
-        )
+        refuse()
 
     # Upgrade legacy SHA256 hashes to bcrypt on successful login (S2)
     if needs_rehash(user.password_hash):
@@ -296,13 +292,18 @@ def verify_email(
 @router.post("/password-reset", response_model=PasswordResetResponse)
 def password_reset_request(
     body: PasswordResetRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """
     Email a one-time reset link. No login required.
 
-    The response is the same whether or not an account exists. When mail is not
-    configured, every caller gets the same unavailable response and no lookup.
+    The response is the same, in body and in time, whether or not an account
+    exists. Nothing that depends on the address runs before the response is
+    sent: the account lookup, the hourly cap, the token write and the SMTP send
+    all run in a background task, queued the same way for every address. When
+    mail is not configured, every caller gets the same unavailable response and
+    no lookup.
     """
     from app.services import password_reset as reset_service
 
@@ -311,7 +312,11 @@ def password_reset_request(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=reset_service.NOT_CONFIGURED_MESSAGE,
         )
-    reset_service.request_password_reset(db, str(body.email))
+    # get_db is request-scoped, so its session stays open until background
+    # tasks finish; the task runs after the client has the body.
+    background_tasks.add_task(
+        reset_service.request_password_reset_in_background, db, str(body.email)
+    )
     return PasswordResetResponse(message=reset_service.generic_message())
 
 

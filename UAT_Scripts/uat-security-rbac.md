@@ -115,13 +115,14 @@ Verify user authentication with username/password, JWT token generation, token v
 | 9 | **Test Inactive User** | |
 | 9.1 | Set user active = false in database | User deactivated |
 | 9.2 | Attempt login with valid credentials | Form submits |
-| 9.3 | Verify error response | HTTP 401 Unauthorized:<br>- Error message: "User account is inactive" |
+| 9.3 | Verify error response | HTTP 401 Unauthorized:<br>- Error message: "Incorrect username or password" (same as steps 7.4 and 8.4)<br>- Header: `WWW-Authenticate: Bearer`<br>- The response must not reveal that the password matched |
+| 9.4 | Repeat step 9.2 more than `LOGIN_MAX_FAILURES` times from the same address | Attempts count toward lockout like a wrong password; HTTP 429 `login_locked` once the limit is reached |
 
 ### Expected Results - Invalid Credentials
 
 | Category | Expected Outcome |
 |----------|------------------|
-| **Error Response** | - HTTP 401 Unauthorized<br>- Error message: "Incorrect username or password" or "User account is inactive"<br>- Header: `WWW-Authenticate: Bearer`<br>- No token returned |
+| **Error Response** | - HTTP 401 Unauthorized<br>- Error message: "Incorrect username or password" for unknown usernames, wrong passwords, and inactive accounts alike<br>- Header: `WWW-Authenticate: Bearer`<br>- No token returned |
 | **UI Feedback** | - Error message displayed on login form<br>- User remains on login page<br>- No token stored |
 
 ### Pass/Fail Criteria
@@ -424,6 +425,52 @@ Verify that `config:edit` alone cannot create, change, or deactivate users, and 
 | `user:manage` cannot act on an account with more access than the caller | ✓ | ✗ |
 | `user:manage` cannot assign a role with more access than the caller | ✓ | ✗ |
 | Administrator account administration still works | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
+## Test Case 5: Step Accepted-Sample-Type Lists Stay Inside the Lab
+
+### Test Case ID
+TC-RBAC-STEP-TYPES-001
+
+### Description
+Verify that a process-definition step's accepted sample types can be read only with `experiment:manage`, only through the definition that owns the step, and that the table policy (migration `0124_step_types_policies`) hides the rows from client and no-permission sessions.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Process definitions** | Definition A with a LIMS Run step whose accepted types are set; Definition B with its own step |
+| **Routing map** | One row whose chain starts with Definition A, so `GET /v1/routing-map` returns an `asked_for_step_id` |
+| **Users** | `client`, `config-editor`, `lab-tech`, `admin` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `client`, `GET /v1/routing-map` and copy an `asked_for_step_id` | **200** |
+| 2 | As `client`, `GET /v1/eln-process-definitions/{A}/steps/{step}/accepted-sample-types`, then the same with `{B}` | **403** both times. No sample-type id in the body |
+| 3 | As `config-editor`, repeat step 2 with `{A}` | **403** `Permission 'experiment:manage' required` |
+| 4 | As `lab-tech`, repeat step 2 with `{A}` | **200** with the step's `sample_type_ids` |
+| 5 | As `lab-tech`, `GET` with `{B}` and Definition A's step id | **404** `Process definition step not found` |
+| 6 | As `lab-tech`, `PUT` the list with `{B}` and Definition A's step id | **404**. Definition A's list unchanged |
+| 7 | As `config-editor`, save a routing-map row that chains Definition A | Save succeeds or refuses on handoff rules as before (the policy still lets `config:edit` read the lists) |
+| 8 | In `psql`, `SET ROLE lims_app`, set `app.current_user_id` to a Client user, then `SELECT` from `eln_process_definition_step_accepted_sample_types` | 0 rows. Same with the setting blank. A Lab Technician id sees the rows |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Client and `config:edit`-only users cannot read the allow-list through the API | ✓ | ✗ |
+| The step must belong to the definition in the path | ✓ | ✗ |
+| Client, no-permission, and unset sessions cannot select or write the rows | ✓ | ✗ |
+| Lab roles still read and replace the allow-list; routing-map saves still work | ✓ | ✗ |
 
 ### Test Result
 - [ ] **PASS** - All criteria met

@@ -1,7 +1,10 @@
 """Email a one-time password reset link. Production, not the demo-password button.
 
-The same response is returned whether or not the address belongs to an account.
-Only a hash of the token is stored. The email contains the link, never a password.
+The same response is returned whether or not the address belongs to an account,
+and in the same time: the router answers first and runs request_password_reset
+from a background task, so the lookup, the hourly cap, the token write and the
+SMTP wait never sit inside the response. Only a hash of the token is stored.
+The email contains the link, never a password.
 """
 from __future__ import annotations
 
@@ -103,11 +106,30 @@ def deliver_reset_email(to_address: str, link: str, ttl_minutes: int) -> None:
             pass
 
 
+def request_password_reset_in_background(db: Session, email: str) -> None:
+    """Background-task body for POST /auth/password-reset.
+
+    Runs after the response has been sent. Every address, known or not, is
+    queued the same way. Errors are logged without the address and never
+    reach the response.
+    """
+    try:
+        request_password_reset(db, email)
+    except Exception as exc:  # noqa: BLE001 - the caller already has its answer
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logger.warning("Password reset request failed (%s)", type(exc).__name__)
+
+
 def request_password_reset(db: Session, email: str) -> None:
     """Create a token and send it when the address belongs to an active user.
 
     Unknown addresses, inactive accounts, and the hourly cap all finish quietly.
     A send failure removes the token so a down mail server does not use up the cap.
+    Call it only after the response is sent (request_password_reset_in_background):
+    its run time depends on whether the address is an active account.
     """
     user = _active_user_for_email(db, email)
     if user is None:

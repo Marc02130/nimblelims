@@ -222,7 +222,7 @@ These are explicit later planning actions, not calls that Receive or asked-for c
 
 ### Routing map / work orders
 - `GET/POST /v1/routing-map` · `PATCH/DELETE /v1/routing-map/{id}` (write: `config:edit`). Rows author inclusive TAT range × ordered `process_definition[]`; the UI must preserve order. No analysis or sample-type create field. Analyses are derived from LIMS Run steps in the chain. **409** on save when overlapping TAT, overlapping first-step allow-lists, **and** overlapping LIMS Run analyses all hold. Extract-first and Qubit-first for the same TAT are legal. Map save **422**s when the type emerging from process *x* is not accepted by process *x+1* (aliquot/pool dest on *x* last Experiment/LIMS Run if set; else last-step accepted types). It does not AND inbound type across later processes or steps.
-- `GET/PUT /v1/eln-process-definitions/{id}/steps/{step_id}/accepted-sample-types`. SoT for inbound types on experiment **and** LimsRun steps (E-7). `POST /v1/experiments/{id}/start` and `PATCH /v1/lims-runs/{id}/start` type-gate against this list when the instance is a process step (**422** `route_sample_type`). Template `accepted_sample_types` is refused (**422** `accepted_sample_types_not_on_template`). Derive the first process and its first ordered Experiment/LimsRun allowed types on read. Any stored display copy must refresh when process order or first-step acceptance changes.
+- `GET/PUT /v1/eln-process-definitions/{id}/steps/{step_id}/accepted-sample-types` (read and write: `experiment:manage`; **404** when `step_id` is not a step of `{id}`). RLS (migration 0124): SELECT for lab roles or `config:edit`, writes for lab roles. SoT for inbound types on experiment **and** LimsRun steps (E-7). `POST /v1/experiments/{id}/start` and `PATCH /v1/lims-runs/{id}/start` type-gate against this list when the instance is a process step (**422** `route_sample_type`). Template `accepted_sample_types` is refused (**422** `accepted_sample_types_not_on_template`). Derive the first process and its first ordered Experiment/LimsRun allowed types on read. Any stored display copy must refresh when process order or first-step acceptance changes.
 - `GET /v1/work-orders` (requires `sample:read`; filters: `status`, `sample_id`) returns `{ items, count }`.
 - `POST /v1/work-orders/{id}/start` (requires `experiment:manage`) instantiates **the first process only** on the first start and returns its `process_id`. **Tobias-signed Pass on `8cfa2a9`:** alice Route+Start was ELISA first LimsRun, 1 step, no Qubit/qPCR Tests. A **later** start instantiates the next pending definition in snapshot order. Route never mints a process-of-processes. Each later process/step start compares current type with the allow-list at that start; empty or incompatible returns **422** `detail.code = "route_sample_type"`. **Later-step type-gate at start was not click-run this SHA — unsigned, not Pass.**
 
@@ -1517,6 +1517,8 @@ Soft-delete a user.
 ### GET /roles
 List all active roles.
 
+**Requires:** `user:manage` or `config:edit` permission
+
 ### POST /roles
 Create a new role.
 
@@ -1531,6 +1533,11 @@ Update a role.
 Soft-delete a role.
 
 **Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH.
+
+### GET /roles/{id}/permissions
+List the active permissions assigned to a role.
+
+**Requires:** `user:manage` or `config:edit` permission. Other signed-in users receive 403, and the 403 body names no permissions.
 
 ### PUT /roles/{id}/permissions
 Update permissions for a role.

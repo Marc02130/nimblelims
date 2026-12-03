@@ -133,10 +133,12 @@ def require_permission(permission: str):
     return permission_checker
 
 
-def require_any_permission(permissions: List[str]):
+def require_any_permission(permissions: List[str], detail: Optional[str] = None):
     """
     Dependency factory for requiring any of the specified permissions.
     Returns a dependency that checks if the current user has at least one of the required permissions.
+    ``detail`` replaces the default 403 message, for routes whose response
+    must not name permissions.
     """
     def permission_checker(
         current_user: User = Depends(get_current_user),
@@ -146,7 +148,7 @@ def require_any_permission(permissions: List[str]):
         if not any(perm in user_permissions for perm in permissions):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"One of the following permissions required: {', '.join(permissions)}"
+                detail=detail or f"One of the following permissions required: {', '.join(permissions)}"
             )
         return current_user
     

@@ -466,7 +466,7 @@ def test_0122_sits_under_the_single_alembic_head() -> None:
     revision = "0122_calculation_units_seed"
     src = (backend / "db/migrations/versions" / f"{revision}.py").read_text(encoding="utf-8")
     assert f'revision = "{revision}"' in src
-    assert 'down_revision = "0123_login_throttle_by_source"' in src
+    assert 'down_revision = "0124_step_types_policies"' in src
     assert len(revision) <= 32
     assert "ENABLE ROW LEVEL SECURITY" not in src
     assert "DELETE FROM units" not in src.split("def downgrade()", 1)[0]
