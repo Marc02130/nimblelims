@@ -17,7 +17,7 @@ Pick one provider: OpenAI, xAI, or Anthropic. The model list is that provider’
 
 If no key is stored, the server uses only that provider’s environment variable: `OPENAI_API_KEY`, `XAI_API_KEY`, or `ANTHROPIC_API_KEY`. It does not call another vendor. With neither, the error reads "No key configured for <provider>" and names the missing variable (the same wording SOP parse uses).
 
-The settings row is named **Configuring agent** and has an id.
+Settings belong to your client organization. Each client has its own row, named **Configuring agent**, with its own provider, model, and key; the row is created the first time someone in that client saves settings. Saving or clearing a key changes only your client's row. A run, a redo, and an SOP parse send a client's lab file only with that client's own settings and key, never with another client's. A client with no provider and model of its own cannot start a run, and an SOP parse upload with no key for that client is refused (**400**) before a job is created. Migration `0125_agent_settings_per_client` gave the old deployment-wide row to the client of the person who last saved it; other clients set their own.
 
 The model call runs in the background: **Start** returns at once (HTTP 202, status *reading inputs*) and the page checks every 3 seconds until the proposal is stored. The server waits up to 300 seconds for the model; set `CONFIGURING_AGENT_TIMEOUT_S` to change it. A run still reading inputs well after that (for example after a server restart) is shown as failed: start a new run. `CONFIGURING_AGENT_ASYNC=0` turns the background call off.
 
