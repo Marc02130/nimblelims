@@ -23,7 +23,7 @@ This document contains User Acceptance Testing (UAT) scripts for security and Ro
   - At least one sample in accessible project
   - At least one sample in inaccessible project
 - Test user accounts:
-  - Client user with `client_id` set to specific client (not System), only `sample:read` permission
+  - Client user with `client_id` set to specific client (not System), read permissions only (`sample:read`, `test:read`, `result:read`, `project:read`, `batch:read`; migration 0125). No `test:assign`, `result:review`, or `project:manage`
   - Administrator user (for comparison)
   - Lab Technician user (seeded as `lab-tech` with `client_id = System_client_id`, full lab technician permissions)
   - Lab Manager user (seeded as `lab-manager` with `client_id = System_client_id`)
@@ -250,7 +250,7 @@ Verify that client users can only access their own projects, samples, and result
 |------|-------|
 | **User Role** | Client |
 | **User client_id** | Client user has `client_id` set (e.g., "Client Alpha" UUID) |
-| **User Permissions** | Client user has only `sample:read` permission (per migration 0004) |
+| **User Permissions** | Client user has read permissions only: `sample:read`, `test:read`, `result:read`, `project:read`, `batch:read` (migration 0125). No `test:assign`, `result:review`, or `project:manage` |
 | **Projects Exist** | At least two projects exist:<br>- Project Alpha: `client_id` = Client Alpha UUID (accessible)<br>- Project Beta: `client_id` = Client Beta UUID (inaccessible) |
 | **Samples Exist** | At least one sample in Project Alpha (accessible)<br>At least one sample in Project Beta (inaccessible) |
 | **RLS Enabled** | RLS policies enabled on `samples`, `projects`, `tests`, `results` tables |
@@ -277,6 +277,12 @@ Verify that client users can only access their own projects, samples, and result
 | 4.1 | Make API call: GET `/samples` | API call succeeds (HTTP 200) |
 | 4.2 | Verify response filtered | Response contains only samples from accessible projects |
 | 4.3 | Verify database query | Database query automatically filtered by RLS policy:<br>- `samples_access` policy checks `has_project_access(project_id)`<br>- Policy returns only rows where user has access |
+| 5 | **Verify Client Is Read-Only** | |
+| 5.1 | On `/projects` and `/client-projects` | Lists load; no Create, Edit, or Delete controls |
+| 5.2 | API: POST `/tests/` and POST `/tests/assign` on a Project Alpha sample | HTTP 403; no test row created |
+| 5.3 | API: PATCH `/tests/{id}/review` on a Project Alpha test | HTTP 403; test status, `review_date`, and sample status unchanged |
+| 5.4 | API: POST `/projects`, PATCH and DELETE `/projects/{project_alpha_uuid}` | HTTP 403; project unchanged and still active |
+| 5.5 | API: POST `/client-projects`, PATCH and DELETE `/client-projects/{id}` for Client Alpha | HTTP 403; client project unchanged and still active |
 
 ### Expected Results
 
