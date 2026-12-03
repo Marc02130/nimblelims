@@ -1,7 +1,7 @@
 """S15: key login_throttle by source address and username.
 
-Revision ID: 0122_login_throttle_by_source
-Revises: 0121_shared_reason_rules
+Revision ID: 0123_login_throttle_by_source
+Revises: 0122_parser_read_policies
 
 Failed sign-ins lock a username only for the address they came from.
 Primary key becomes (username_normalized, source_address).
@@ -10,12 +10,14 @@ Rows are transient failure counters and locks. Upgrade deletes them: each
 was a lock on the username for every caller, which is what this revision
 removes. Downgrade deletes them too, because rows from several addresses
 cannot be merged into one row per username.
+
+0122 is parser read policies on main, so this revision is 0123.
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0122_login_throttle_by_source"
-down_revision = "0121_shared_reason_rules"
+revision = "0123_login_throttle_by_source"
+down_revision = "0122_parser_read_policies"
 branch_labels = None
 depends_on = None
 

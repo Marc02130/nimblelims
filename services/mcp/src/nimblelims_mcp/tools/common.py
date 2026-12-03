@@ -8,6 +8,8 @@ from mcp.types import ToolAnnotations
 
 from nimblelims_mcp.errors import BackendError
 
+MISSING_TOKEN = "token missing/expired; call login or refresh"
+
 READ = ToolAnnotations(
     read_only_hint=True,
     destructive_hint=False,
@@ -47,12 +49,14 @@ async def invoke(
     params: dict[str, Any] | None = None,
     json_body: Any = None,
     anonymous: bool = False,
+    token: str | None = None,
 ) -> Any:
-    token = None
-    if not anonymous:
-        token = tokens.resolve(ctx)
+    if anonymous:
+        token = None
+    else:
+        token = token or tokens.resolve(ctx)
         if not token:
-            raise ToolError("token missing/expired; call login or refresh")
+            raise ToolError(MISSING_TOKEN)
     query = omit_none(params or {}) or None
     try:
         return await client.request(

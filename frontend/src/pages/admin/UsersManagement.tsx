@@ -69,7 +69,8 @@ const UsersManagement: React.FC = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
 
-  const canEdit = hasPermission('user:manage') || hasPermission('config:edit');
+  const canEdit = hasPermission('user:manage');
+  const canView = canEdit || hasPermission('config:edit');
 
   useEffect(() => {
     loadData();
@@ -256,7 +257,7 @@ const UsersManagement: React.FC = () => {
     },
   ];
 
-  if (!canEdit && !hasPermission('sample:read')) {
+  if (!canView && !hasPermission('sample:read')) {
     return (
       <Box>
         <Alert severity="warning">
