@@ -98,6 +98,10 @@ services:
       SMTP_TLS: "false"
       SMTP_SSL: "false"
       PUBLIC_APP_URL: http://localhost:3000
+      # Sign-in lockout is per caller address. Browser traffic reaches the API
+      # through the frontend nginx, so its X-Forwarded-For names the caller.
+      # Direct calls to port 8000 are not trusted for that header.
+      TRUSTED_PROXIES: frontend
     ports:
       - "8000:8000"
     networks:

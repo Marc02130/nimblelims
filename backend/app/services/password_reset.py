@@ -195,7 +195,7 @@ def confirm_password_reset(db: Session, token: str, new_password: str) -> None:
         PasswordResetToken.used_at.is_(None),
         PasswordResetToken.id != row.id,
     ).update({PasswordResetToken.used_at: now}, synchronize_session=False)
-    LoginThrottleService(db).record_success(user.username)
+    LoginThrottleService(db).clear_username(user.username)
     db.add(user)
     db.add(row)
     db.flush()
