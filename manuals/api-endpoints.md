@@ -841,6 +841,8 @@ Enter a single result.
 
 **Note:** `entered_by` is always the authenticated user. An `entered_by` value in the request body is ignored.
 
+**Note:** Adding a result to a reviewed test (see `POST /results/batch`) also requires `result:review` and clears the review.
+
 ### POST /results/batch
 Enter results for multiple tests/samples in a batch atomically (US-28: Batch Results Entry).
 
@@ -868,18 +870,20 @@ Enter results for multiple tests/samples in a batch atomically (US-28: Batch Res
 ```
 
 **Features:**
-- Validates all results against analysis_analytes rules (data type, range, sig figs, required)
+- Validates all results against analysis_analytes rules (data type, range, sig figs, required). An analyte listed twice for the same test is a validation error.
 - Creates/updates results in transaction
 - Updates test statuses to "Complete" when all analytes entered
 - Auto-updates batch status to "Completed" when all tests complete
 - QC validation: Checks QC samples for failures
 - Configurable QC blocking via `FAIL_QC_BLOCKS_BATCH` env var
 
+**Existing and reviewed results:** `result:enter` creates new results only. Replacing an existing active replicate-1 result also requires `result:update`. A test is reviewed when it has a `review_date` or its sample is **Reviewed** or **Reported**. Any write to a reviewed test also requires `result:review`. An allowed write to a reviewed test clears the test's `review_date` and moves a Reviewed or Reported sample to **Testing Complete** in the same transaction, so the test must be reviewed again. `entered_by` is not changed; `modified_by` is the caller. A refusal is `403` and writes nothing from the request.
+
 **Response:** Updated batch with containers
 
 **Error Responses:**
 - `400`: Validation errors (detailed per test/analyte), QC failures (if blocking enabled)
-- `403`: Insufficient permissions
+- `403`: Insufficient permissions, including replacing a result without `result:update` or changing a reviewed test without `result:review`
 - `404`: Batch not found
 
 ### POST /results/validate
@@ -911,12 +915,12 @@ Validate a result before entry.
 ### PATCH /results/{id}
 Update a result.
 
-**Requires:** `result:update` permission. Changing `entered_by` also requires `result:review`; without it the request is refused with `403` and nothing is changed. `modified_by` is set to the caller.
+**Requires:** `result:update` permission. Changing `entered_by` also requires `result:review`; without it the request is refused with `403` and nothing is changed. `modified_by` is set to the caller. Changing a result on a reviewed test (see `POST /results/batch`) also requires `result:review` and clears the review in the same transaction.
 
 ### DELETE /results/{id}
 Soft-delete a result.
 
-**Requires:** `result:delete` permission
+**Requires:** `result:delete` permission. Deleting a result on a reviewed test also requires `result:review` and clears the review.
 
 ## Lists
 
@@ -1585,18 +1589,20 @@ Enter results for multiple tests/samples in a batch atomically (US-28: Batch Res
 ```
 
 **Features:**
-- Validates all results against analysis_analytes rules (data type, range, sig figs, required)
+- Validates all results against analysis_analytes rules (data type, range, sig figs, required). An analyte listed twice for the same test is a validation error.
 - Creates/updates results in transaction
 - Updates test statuses to "Complete" when all analytes entered
 - Auto-updates batch status to "Completed" when all tests complete
 - QC validation: Checks QC samples for failures
 - Configurable QC blocking via `FAIL_QC_BLOCKS_BATCH` env var
 
+**Existing and reviewed results:** `result:enter` creates new results only. Replacing an existing active replicate-1 result also requires `result:update`. A test is reviewed when it has a `review_date` or its sample is **Reviewed** or **Reported**. Any write to a reviewed test also requires `result:review`. An allowed write to a reviewed test clears the test's `review_date` and moves a Reviewed or Reported sample to **Testing Complete** in the same transaction, so the test must be reviewed again. `entered_by` is not changed; `modified_by` is the caller. A refusal is `403` and writes nothing from the request.
+
 **Response:** Updated batch with containers
 
 **Error Responses:**
 - `400`: Validation errors (detailed per test/analyte), QC failures (if blocking enabled)
-- `403`: Insufficient permissions
+- `403`: Insufficient permissions, including replacing a result without `result:update` or changing a reviewed test without `result:review`
 - `404`: Batch not found
 
 ### POST /results/validate

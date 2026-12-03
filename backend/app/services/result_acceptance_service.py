@@ -19,6 +19,7 @@ from app.schemas.flexible_experiment import (
     ValueChoiceRead,
 )
 from app.services.result_promotion_service import ResultPromotionService, _norm, _stringify
+from app.services.result_review_guard import ResultReviewGuard
 from app.services.run_failure import counts_as_failed
 from models.flexible_experiment import LimsRun, LimsRunData
 from models.result import Result
@@ -112,15 +113,13 @@ class ResultAcceptanceService:
                 ),
             )
 
-        test = (
-            self.db.query(Test)
-            .filter(
-                Test.sample_id == body.sample_id,
-                Test.analysis_id == run.analysis_id,
-                Test.active == True,  # noqa: E712
-            )
-            .first()
+        guard = ResultReviewGuard(self.db, self.current_user)
+        locked = guard.lock_tests(
+            Test.sample_id == body.sample_id,
+            Test.analysis_id == run.analysis_id,
+            Test.active == True,  # noqa: E712
         )
+        test = next(iter(locked.values()), None)
         if test is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -138,11 +137,16 @@ class ResultAcceptanceService:
                 Result.replicate == body.replicate,
                 Result.active == True,  # noqa: E712
             )
+            .order_by(Result.created_at, Result.id)
+            .with_for_update(of=Result)
+            .populate_existing()
             .first()
         )
+        guard.authorize(test, replacing=False)
         previous_value = existing.raw_result if existing else None
         previous_run = existing.lims_run_id if existing else None
         user_id = self._user_id()
+        guard.reopen(test)
         if existing:
             existing.raw_result = picked.raw_result
             existing.lims_run_id = picked.lims_run_id
