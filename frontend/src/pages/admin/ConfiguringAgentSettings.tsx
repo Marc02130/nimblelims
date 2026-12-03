@@ -26,7 +26,7 @@ const PROVIDERS = [
 ] as const;
 
 interface SettingsRow {
-  id: string;
+  id: string | null;
   name: string;
   agent_provider: string | null;
   agent_model: string | null;
@@ -184,7 +184,8 @@ const ConfiguringAgentSettings: React.FC = () => {
       </Typography>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
         Pick one provider and a model from that provider’s live list. The key is stored encrypted and is not shown again.
-        {settings ? ` Settings “${settings.name}” id ${settings.id}.` : ''}
+        These settings and key belong to your organization and are used only for its configurations.
+        {settings?.id ? ` Settings “${settings.name}” id ${settings.id}.` : ''}
       </Typography>
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
