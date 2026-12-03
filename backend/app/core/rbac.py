@@ -313,6 +313,10 @@ require_experiment_manage = require_permission("experiment:manage")
 # Must match the data_parsers / parser_analyses SELECT policy (0122).
 require_parser_read = require_any_permission(["config:edit", "experiment:manage"])
 
+# Routing map and step accepted sample types: lab roles that run or configure
+# work. Must match the routing_map / accepted-types policies (0124).
+require_routing_read = require_any_permission(["config:edit", "experiment:manage"])
+
 # Role-based dependencies
 require_admin = require_role("Administrator")
 require_lab_manager = require_any_role(["Administrator", "Lab Manager"])
