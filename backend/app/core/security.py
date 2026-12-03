@@ -37,10 +37,22 @@ _PASSWORD_CHANGE_ALLOWLIST = frozenset(
 
 _PASSWORD_MIN_LENGTH = 12
 
+_BCRYPT_ROUNDS = 12
+_BCRYPT_MAX_PASSWORD_BYTES = 72
+_BCRYPT_COST_RE = re.compile(r"\$2[aby]\$(\d{2})\$")
+
 
 def get_password_hash(password: str) -> str:
     """Hash a password with bcrypt."""
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return bcrypt.hashpw(
+        password.encode("utf-8"), bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)
+    ).decode("utf-8")
+
+
+# Compared against whenever there is no full-cost stored bcrypt hash, so a
+# missing user or an unusable hash costs the same as a wrong password. The
+# plaintext is random and discarded; nothing can match it.
+_DUMMY_BCRYPT_HASH = get_password_hash(secrets.token_urlsafe(32)).encode("utf-8")
 
 
 def _is_bcrypt_hash(hashed_password: str) -> bool:
@@ -51,21 +63,42 @@ def _is_legacy_sha256_hash(hashed_password: str) -> bool:
     return bool(re.fullmatch(r"[0-9a-f]{64}", hashed_password or ""))
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against bcrypt or legacy unsalted SHA256."""
-    if not hashed_password:
-        return False
-    if _is_bcrypt_hash(hashed_password):
+def _bcrypt_cost(hashed_password: str) -> int:
+    match = _BCRYPT_COST_RE.match(hashed_password)
+    return int(match.group(1)) if match else 0
+
+
+def _dummy_bcrypt_check(password: bytes) -> None:
+    # bcrypt 5 raises on more than 72 bytes before doing any work.
+    bcrypt.checkpw(password[:_BCRYPT_MAX_PASSWORD_BYTES], _DUMMY_BCRYPT_HASH)
+
+
+def verify_password(plain_password: str, hashed_password: Optional[str]) -> bool:
+    """Verify a password against bcrypt or legacy unsalted SHA256.
+
+    Every call spends at least one bcrypt comparison at ``_BCRYPT_ROUNDS``,
+    whatever ``hashed_password`` holds (None, empty, locked marker, legacy
+    SHA256, malformed or low-cost bcrypt). Callers that refuse without a
+    user must still call this with None so the refusal takes the same time.
+    """
+    password = plain_password.encode("utf-8")
+    stored = hashed_password or ""
+
+    if _is_bcrypt_hash(stored):
         try:
-            return bcrypt.checkpw(
-                plain_password.encode("utf-8"),
-                hashed_password.encode("utf-8"),
-            )
+            matched = bcrypt.checkpw(password, stored.encode("utf-8"))
         except (ValueError, TypeError):
-            return False
-    if _is_legacy_sha256_hash(hashed_password):
-        digest = hashlib.sha256(plain_password.encode("utf-8")).hexdigest()
-        return digest == hashed_password
+            matched = False
+        else:
+            if _bcrypt_cost(stored) >= _BCRYPT_ROUNDS:
+                return matched
+        _dummy_bcrypt_check(password)
+        return matched
+
+    _dummy_bcrypt_check(password)
+    if _is_legacy_sha256_hash(stored):
+        digest = hashlib.sha256(password).hexdigest()
+        return secrets.compare_digest(digest, stored)
     return False
 
 

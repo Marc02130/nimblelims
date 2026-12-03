@@ -107,11 +107,14 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not user:
+    # Runs before any refusal, with None for a missing user, so every failed
+    # sign-in spends the same bcrypt work.
+    password_ok = verify_password(
+        login_data.password, user.password_hash if user is not None else None
+    )
+    if user is None:
         logger.warning("User not found: %s", login_data.username)
         refuse()
-
-    password_ok = verify_password(login_data.password, user.password_hash)
     if user.active is not True:
         logger.warning("Login refused for inactive user: %s", login_data.username)
         refuse()
