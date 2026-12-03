@@ -250,6 +250,27 @@ Folded: **cross-client deny** on empty tube, not only dest INSERT.
 |--------|-------------|--------|------|-------|
 | Pass | Pass | Tobias | 2026-08-21 | `alice-tech` GET/PATCH david empty tube 404/404. Residual: own `created_by` empty tube GET 200, PATCH 500 not 403 (Sec10, not a hold) |
 
+### TC-S11-004 — Creator removed from project loses the container (Required)
+
+**Maps to:** S11 / OQ-S11a / migration `0124_containers_select_project`
+
+Use a lab technician who is **not** on the System client (for example `alice-tech`) and a peer on the same project.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As the technician (on `project_users` for project P), POST `/containers`, then POST `/containers/{id}/contents` with a sample in P | **200** / **200** |
+| 2 | As the peer, PATCH that container's `description` and `concentration` | **200** |
+| 3 | As admin, delete the technician's `project_users` row for P | Row removed |
+| 4 | As the technician, GET `/containers` | **200**; the container is not listed; the peer's description is not in the body |
+| 5 | As the technician, GET `/containers/{id}` and GET `/containers/{id}/contents` | **404** / **404** |
+| 6 | As the technician, PATCH `/containers/{id}` | **404**; stored row unchanged |
+| 7 | Repeat 4–6 after giving the technician a different project Q | Same results |
+| 8 | As the peer, GET `/containers` | Container and sample still listed |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)

@@ -27,3 +27,5 @@
 **Product:** Do not create empty containers as a LIMS outcome. Plates/boxes may have empty wells/slots as structure; a new tube/plate/box with no contents should not be committed.
 
 **Eng:** Aliquot dest create stays one DB transaction: INSERT container (WITH CHECK via `created_by`) → INSERT contents → INSERT/link sample. If contents step fails → full rollback (already S5). Policy tighten: `created_by` for INSERT path only; ongoing visibility via project/contents.
+
+**0124 (2026-12-03):** 0064 still matched `created_by` on SELECT for every container, so a lab user removed from `project_users` kept reading containers they had created. SELECT now uses `created_by` only for a container with no contents, and only while the creator still has access to some project. Postgres checks `INSERT ... RETURNING` against SELECT, and POST `/containers` then POST `/containers/{id}/contents` reads the new row, so the insert path needs that window. Once a container has contents, only admin or contents → sample → project access reads, updates, or deletes it.

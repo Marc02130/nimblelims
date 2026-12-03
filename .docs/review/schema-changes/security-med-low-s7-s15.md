@@ -36,6 +36,7 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 | Object | Policy change | Notes |
 |--------|---------------|-------|
 | `containers` | Tighten 0062: `created_by` on INSERT WITH CHECK only | OQ-S11a Decided |
+| `containers` | `0124_containers_select_project`: SELECT drops the bare `created_by` clause that 0064 kept. The creator reads a container only while it has no contents at all and they still have access to some project (`creator_may_fill_container`, SECURITY DEFINER, so hidden contents still count). UPDATE WITH CHECK drops `created_by`. A user removed from `project_users` no longer reads containers they created | OQ-S11a Decided / TC-S11-004 |
 | `contents` | New policy (sample/project access) | OQ-S11b Decided |
 | samples, tests, results, projects, batches, containers, … | FORCE where policies exist | S11 |
 | `has_project_access` | Lab staff → `project_users` only; Client keeps same-client | `0065` / TC-S7-001 |
