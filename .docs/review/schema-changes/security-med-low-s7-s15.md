@@ -40,6 +40,7 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 | `contents` | New policy (sample/project access) | OQ-S11b Decided |
 | samples, tests, results, projects, batches, containers, … | FORCE where policies exist | S11 |
 | `has_project_access` | Lab staff → `project_users` only; Client keeps same-client | `0065` / TC-S7-001 |
+| `lims_run_checklists`, `lims_run_checklist_steps` | Replace `has_experiment_access()` with the `lims_runs_access` boundary through the parent run: admin, or experiment access and the run creator's client is the caller's client. `WITH CHECK` repeats `USING` | `0132_run_checklist_client_scope` (after `0131_containers_select_project`). Checklist API loads each checklist and step joined to its run; a hidden run is 404 |
 
 ### 2.4 Compose / infra (not Alembic)
 
