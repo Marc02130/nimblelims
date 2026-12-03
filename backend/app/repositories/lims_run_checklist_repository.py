@@ -9,8 +9,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import select
+from sqlalchemy.orm import Session, contains_eager, selectinload
 
+from models.flexible_experiment import LimsRun
 from models.lims_run_checklist import LimsRunChecklist, LimsRunChecklistStep, LimsRunChecklistStepStatus
 
 
@@ -37,10 +39,26 @@ class LimsRunChecklistRepository:
         self.db.add(process)
         return process
 
-    def get_by_id(self, checklist_id: uuid.UUID) -> Optional[LimsRunChecklist]:
-        return self.db.query(LimsRunChecklist).filter(
-            LimsRunChecklist.id == checklist_id
-        ).first()
+    def get_with_run(
+        self, checklist_id: uuid.UUID, for_update: bool = False
+    ) -> Optional[LimsRunChecklist]:
+        """Checklist and its parent run from one statement.
+
+        The inner join returns nothing when the run is hidden by lims_runs
+        row-level security. ``for_update`` locks the checklist row until
+        commit so it cannot move to another run before the write.
+        """
+        stmt = (
+            select(LimsRunChecklist)
+            .join(LimsRun, LimsRun.id == LimsRunChecklist.lims_run_id)
+            .options(contains_eager(LimsRunChecklist.lims_run))
+            .where(LimsRunChecklist.id == checklist_id)
+        )
+        if for_update:
+            stmt = stmt.with_for_update(of=LimsRunChecklist).execution_options(
+                populate_existing=True
+            )
+        return self.db.execute(stmt).unique().scalar_one_or_none()
 
     def list_for_run(self, run_id: uuid.UUID) -> List[LimsRunChecklist]:
         return (
@@ -78,8 +96,31 @@ class LimsRunChecklistStepRepository:
         self.db.add(step)
         return step
 
-    def get_by_id(self, step_id: uuid.UUID) -> Optional[LimsRunChecklistStep]:
-        return self.db.query(LimsRunChecklistStep).filter(LimsRunChecklistStep.id == step_id).first()
+    def get_with_run(
+        self, step_id: uuid.UUID, for_update: bool = False
+    ) -> Optional[LimsRunChecklistStep]:
+        """Step, its checklist, and the parent run from one statement.
+
+        The inner joins return nothing when the checklist or run is hidden by
+        row-level security. ``for_update`` locks the step row until commit so
+        it cannot move to another checklist before the write.
+        """
+        stmt = (
+            select(LimsRunChecklistStep)
+            .join(LimsRunChecklist, LimsRunChecklist.id == LimsRunChecklistStep.checklist_id)
+            .join(LimsRun, LimsRun.id == LimsRunChecklist.lims_run_id)
+            .options(
+                contains_eager(LimsRunChecklistStep.checklist).contains_eager(
+                    LimsRunChecklist.lims_run
+                )
+            )
+            .where(LimsRunChecklistStep.id == step_id)
+        )
+        if for_update:
+            stmt = stmt.with_for_update(of=LimsRunChecklistStep).execution_options(
+                populate_existing=True
+            )
+        return self.db.execute(stmt).unique().scalar_one_or_none()
 
     def list_for_process(self, checklist_id: uuid.UUID) -> List[LimsRunChecklistStep]:
         return (
