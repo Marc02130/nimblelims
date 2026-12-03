@@ -18,6 +18,7 @@ from app.core.security import (
     get_password_hash,
     validate_password_complexity,
     bump_password_epoch,
+    set_user_active,
 )
 from app.core.rbac import require_any_permission
 from app.core.patch_fields import explicit_updates
@@ -247,7 +248,7 @@ def update_user(
         user.client_id = updates["client_id"]
     
     if "active" in updates:
-        user.active = updates["active"]
+        set_user_active(user, updates["active"])
     
     user.modified_by = current_user.id
     db.commit()
@@ -276,7 +277,7 @@ def delete_user(
     
     # Check if user has active assignments (simplified check - can be expanded)
     # For MVP, we'll just soft delete
-    user.active = False
+    set_user_active(user, False)
     user.modified_by = current_user.id
     db.commit()
     
