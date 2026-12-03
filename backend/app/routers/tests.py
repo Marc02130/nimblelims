@@ -19,10 +19,11 @@ from app.core.rbac import (
     require_test_assign, require_test_update, require_result_review,
     require_result_read, validate_client_access
 )
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_user_permissions
 from app.core.patch_fields import explicit_updates
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID
+from models.list import ListEntry, List as ListModel
 
 from app.core.db_errors import commit_or_409
 
@@ -30,7 +31,60 @@ TEST_UNIQUE = {
     "tests_name_key": "This sample already has that test (same analysis). Use the existing test.",
 }
 
+TEST_STATUS_LIST_NAMES = ("Test Status", "test_status")
+
 router = APIRouter()
+
+
+def _test_status_entry(db: Session, status_id: UUID) -> ListEntry:
+    """Return the active test-status list entry with this id, or refuse with 400."""
+    entry = (
+        db.query(ListEntry)
+        .join(ListModel, ListEntry.list_id == ListModel.id)
+        .filter(
+            ListEntry.id == status_id,
+            ListEntry.active == True,
+            ListModel.name.in_(TEST_STATUS_LIST_NAMES),
+        )
+        .first()
+    )
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid status ID: not an active entry on the test status list",
+        )
+    return entry
+
+
+def _is_complete_status(entry: ListEntry) -> bool:
+    return (entry.name or "").strip().casefold() == "complete"
+
+
+def _calendar_day(value: Optional[datetime]) -> Optional[date]:
+    if isinstance(value, datetime):
+        return value.date()
+    return value
+
+
+def _require_review_permission(
+    db: Session,
+    user: User,
+    *,
+    completes: bool,
+    sets_review_date: bool,
+) -> None:
+    """Completing a test or storing its review date is a review action (result:review)."""
+    if not (completes or sets_review_date):
+        return
+    if "result:review" in get_user_permissions(user, db):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "Permission 'result:review' required to mark a test Complete "
+            "or set its review date"
+        ),
+    )
 
 
 @router.get("", response_model=TestListResponse)
@@ -144,7 +198,9 @@ def create_test(
 ):
     """
     Create a new test.
-    Requires test:assign permission.
+    Requires test:assign permission. The status must be an entry on the test
+    status list. Creating a Complete test or one with a review date also
+    requires result:review.
     """
     # Verify sample exists and user has access
     sample = db.query(Sample).filter(
@@ -173,6 +229,14 @@ def create_test(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid analysis ID"
         )
+
+    status_entry = _test_status_entry(db, test_data.status)
+    _require_review_permission(
+        db,
+        current_user,
+        completes=_is_complete_status(status_entry),
+        sets_review_date=test_data.review_date is not None,
+    )
     
     # Validate custom_attributes if provided
     validated_custom_attributes = {}
@@ -190,7 +254,7 @@ def create_test(
         description=test_data.description,
         sample_id=test_data.sample_id,
         analysis_id=test_data.analysis_id,
-        status=test_data.status,
+        status=status_entry.id,
         review_date=test_data.review_date,
         test_date=test_data.test_date,
         technician_id=test_data.technician_id,
@@ -291,6 +355,8 @@ def update_test(
     
     Requires test:update permission. Updates only the fields provided in the request.
     Validates custom attributes against EAV configuration. Updates audit fields (modified_at, modified_by).
+    The status must be an entry on the test status list. Moving a test to Complete
+    or changing its review date also requires result:review.
     
     **Example: Update test status**
     ```json
@@ -335,6 +401,26 @@ def update_test(
     validate_client_access(current_user, test.sample.project.client_id)
     
     updates = explicit_updates(test_data, test, refuse_null={"active"})
+
+    # A resent unchanged value is not a change. Dropping it also keeps a stale
+    # copy from overwriting a concurrent reviewer's write.
+    completes = False
+    if "status" in updates:
+        status_entry = _test_status_entry(db, updates["status"])
+        if status_entry.id == test.status:
+            del updates["status"]
+        else:
+            updates["status"] = status_entry.id
+            completes = _is_complete_status(status_entry)
+    if "review_date" in updates and _calendar_day(updates["review_date"]) == test.review_date:
+        del updates["review_date"]
+    _require_review_permission(
+        db,
+        current_user,
+        completes=completes,
+        sets_review_date="review_date" in updates,
+    )
+
     if "custom_attributes" in updates:
         if updates["custom_attributes"] is None:
             test.custom_attributes = None
@@ -371,6 +457,10 @@ def update_test_status(
     """
     Update test status.
     Implements US-8: Test Status Management.
+
+    The status must be an entry on the test status list. Moving a test to
+    Complete or changing its review date also requires result:review. The
+    technician is set to the signed-in user.
     """
     test = db.query(Test).filter(
         Test.id == test_id,
@@ -391,27 +481,26 @@ def update_test_status(
                 detail="Access denied: insufficient project permissions"
             )
     
-    # Validate status exists
-    from models.list import ListEntry, List as ListModel
-    status_entry = db.query(ListEntry).filter(
-        ListEntry.id == status_data.status,
-        ListEntry.active == True
-    ).first()
-    
-    if not status_entry:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid status ID"
-        )
-    
-    # Update status and related fields
-    test.status = status_data.status
-    if status_data.review_date:
+    status_entry = _test_status_entry(db, status_data.status)
+    completes = status_entry.id != test.status and _is_complete_status(status_entry)
+    sets_review_date = (
+        status_data.review_date is not None
+        and _calendar_day(status_data.review_date) != test.review_date
+    )
+    _require_review_permission(
+        db,
+        current_user,
+        completes=completes,
+        sets_review_date=sets_review_date,
+    )
+
+    if status_entry.id != test.status:
+        test.status = status_entry.id
+    if sets_review_date:
         test.review_date = status_data.review_date
     if status_data.test_date:
         test.test_date = status_data.test_date
-    if status_data.technician_id:
-        test.technician_id = status_data.technician_id
+    test.technician_id = current_user.id
     
     test.modified_by = current_user.id
     test.modified_at = datetime.now(timezone.utc)

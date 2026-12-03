@@ -94,11 +94,10 @@ class TestAssignmentRequest(BaseModel):
 
 
 class TestStatusUpdateRequest(BaseModel):
-    """Schema for updating test status"""
-    status: UUID = Field(..., description="ID of new status from list_entries")
+    """Schema for updating test status. The technician is the signed-in user."""
+    status: UUID = Field(..., description="ID of new status from the test status list")
     review_date: Optional[datetime] = None
     test_date: Optional[datetime] = None
-    technician_id: Optional[UUID] = None
 
     @validator('review_date', 'test_date')
     def validate_dates(cls, v):

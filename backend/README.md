@@ -60,7 +60,8 @@ Copyright (c) 2025 Marc Breneiser
 - `GET /tests` - List tests
 - `POST /tests` - Create test assignment
 - `PATCH /tests/{id}` - Update test
-- `PATCH /tests/{id}/status` - Update test status
+- `PATCH /tests/{id}/status` - Update test status (test-status list only; Complete or a review date needs `result:review`; technician is the signed-in user)
+- `PATCH /tests/{id}/review` - Review a test (`result:review`)
 
 #### Results
 - `GET /results` - List results
