@@ -35,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.core.csv_cells import numeric_cell, text_cell
 from app.core.db_errors import LOCK_NOT_AVAILABLE, QUERY_CANCELED, pgcode
 from app.repositories.flexible_experiment_repository import (
     LimsRunDataRepository,
@@ -1468,21 +1469,33 @@ class LimsRunService:
         if not steps:
             return "source_well,dest_well,volume\n"
 
-        output = io.StringIO()
-        writer = csv.DictWriter(output, fieldnames=["source_well", "dest_well", "volume"])
-        writer.writeheader()
-
         step = steps[0]  # MVP: use first step config
         source_col = step.get("source_well_col", "source_well")
         dest_col = step.get("dest_well_col", "dest_well")
         volume_col = step.get("volume_col", "volume")
 
-        for row in data_rows:
-            rd = row.row_data
-            writer.writerow({
-                "source_well": rd.get(source_col, ""),
-                "dest_well": rd.get(dest_col, ""),
-                "volume": rd.get(volume_col, ""),
+        worklist_rows = []
+        for index, row in enumerate(data_rows, start=1):
+            rd = row.row_data or {}
+            try:
+                volume = numeric_cell(rd.get(volume_col))
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Imported row {index} has a non-numeric value in volume "
+                        f"column '{volume_col}'. Correct the import before "
+                        "generating the worklist."
+                    ),
+                )
+            worklist_rows.append({
+                "source_well": text_cell(rd.get(source_col)),
+                "dest_well": text_cell(rd.get(dest_col)),
+                "volume": volume,
             })
 
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=["source_well", "dest_well", "volume"])
+        writer.writeheader()
+        writer.writerows(worklist_rows)
         return output.getvalue()

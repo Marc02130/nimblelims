@@ -28,7 +28,7 @@ from app.core.rbac import (
     require_any_permission,
     validate_client_access
 )
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_user_permissions
 from app.core.patch_fields import explicit_updates
 from datetime import datetime, timezone
 
@@ -215,7 +215,7 @@ def create_result(
         reported_result=result_data.reported_result,
         qualifiers=result_data.qualifiers,
         entry_date=result_data.entry_date,
-        entered_by=result_data.entered_by,
+        entered_by=current_user.id,
         custom_attributes=validated_custom_attributes,
         replicate=getattr(result_data, 'replicate', None) or 1,
         created_by=current_user.id,
@@ -709,7 +709,7 @@ def update_result(
 ):
     """
     Update a result.
-    Requires result:update permission.
+    Requires result:update permission. Changing entered_by also requires result:review.
     """
     result = db.query(Result).filter(
         Result.id == result_id,
@@ -729,6 +729,15 @@ def update_result(
     if 'calculated_result' in update_data:
         _refuse_calculated(update_data['calculated_result'] or '')
     _require_run_test(result.test)
+    if (
+        'entered_by' in update_data
+        and update_data['entered_by'] != result.entered_by
+        and "result:review" not in get_user_permissions(current_user, db)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission 'result:review' required to change entered_by"
+        )
 
     # Validate custom_attributes if provided
     if 'custom_attributes' in update_data and update_data['custom_attributes'] is not None:

@@ -382,6 +382,57 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 ---
 
+## Test Case 4: Account Administration Cannot Grant More Than the Caller Holds
+
+### Test Case ID
+TC-RBAC-ACCOUNT-ADMIN-001
+
+### Description
+Verify that `config:edit` alone cannot create, change, or deactivate users, and that a `user:manage` holder cannot give anyone (including themselves) a permission, a privileged role name, or a client scope they do not hold.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Configuration Editor** | `config-editor` (migration 0088): `config:edit` plus read permissions, no `user:manage`. Password set by `seed_dev_passwords.py --apply --secrets-out PATH` |
+| **Narrow user manager** | A role with only `user:manage` and `sample:read`, and one user in it on the System client |
+| **Administrator** | Seeded `admin` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Log in as `config-editor`. Open Admin → Users | The list loads. No **Create User**, **Edit**, or **Delete** actions are shown |
+| 2 | As `config-editor`, `PATCH /users/{admin_id}` with a new password | **403** `Permission 'user:manage' required`. Administrator can still log in with the old password |
+| 3 | As `config-editor`, `PATCH /users/{own_id}` with the Administrator `role_id` | **403**. `GET /auth/me` still shows the Configuration Editor role |
+| 4 | As `config-editor`, `POST /users` with any role | **403**. No user row is created |
+| 5 | As `config-editor`, `PATCH /roles/{administrator_role_id}` with a new name, then `PATCH /roles/{own_role_id}` with name `Administrator` | Both **403** (`Only a user whose role is at least 'Administrator' ...`). Role names are unchanged |
+| 6 | As `config-editor`, `PUT /roles/{own_role_id}/permissions` adding `user:manage` | **403** `Cannot grant permissions you do not hold: user:manage`. Role permissions unchanged |
+| 7 | As `config-editor`, `PUT /roles/{bench_role_id}/permissions` with only permissions `config-editor` holds | **200** |
+| 8 | Log in as the narrow user manager. `PATCH /users/{admin_id}` with a new password, a new email, or `active: false` | **403** each time (`Role 'Administrator' has permissions you do not hold: ...`). Administrator row unchanged |
+| 9 | As the narrow user manager, `PATCH /users/{bench_user_id}` with the Lab Manager `role_id` | **403**. Bench user's role unchanged |
+| 10 | As the narrow user manager, reset the password of a user whose role holds only `sample:read` | **200**. That user must change password at next login; their old session returns **401** |
+| 11 | As `admin`, create a user, change a role, reset a password | All succeed as before |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| `config:edit` alone cannot write users | ✓ | ✗ |
+| `config:edit` cannot rename a role to or from a privileged role name | ✓ | ✗ |
+| Role permission replacement never adds a permission the caller lacks | ✓ | ✗ |
+| `user:manage` cannot act on an account with more access than the caller | ✓ | ✗ |
+| `user:manage` cannot assign a role with more access than the caller | ✓ | ✗ |
+| Administrator account administration still works | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-12 (User Authentication)

@@ -177,6 +177,7 @@ User testing is part of the **parser framework**, not a separate product.
 | FR-8.2 | Run field changes (analysis, source, parser) require run edit permissions consistent with existing LimsRun RBAC. |
 | FR-8.3 | Import and parser CRUD actions are auditable (who, when, entity ids, including **new version** and **activate** events). |
 | FR-8.4 | Instruments / CRO sources / parsers are **lab-global** config (not client-configurable). **Multi-tenant / org segregation is out of scope** — see `.docs/internal/ideas/multi-tenant.md`. |
+| FR-8.5 | Parser **read** (`GET /v1/data-parsers`, `GET /v1/data-parsers/{id}`) requires **`config:edit`** or **`experiment:manage`** (run import). Setup-file list requires **`config:edit`**. Client **403**. RLS matches (migration `0122_parser_read_policies`): `data_parsers` / `parser_analyses` SELECT = `is_admin() OR has_experiment_access() OR has_config_edit()`, writes = `is_admin() OR has_config_edit()`; `parser_setup_files` = `is_admin() OR has_config_edit()` for every command. |
 
 ### FR-9: Analysis required on every run (no non-reportable path)
 

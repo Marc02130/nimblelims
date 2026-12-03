@@ -34,6 +34,11 @@ class ResultCreate(ResultBase):
     Entry-date checks run on create, update, and batch entry, not on read.
     """
 
+    entered_by: Optional[UUID] = Field(
+        None,
+        description="Ignored. The result is recorded as entered by the authenticated user.",
+    )
+
     @validator('entry_date', always=True)
     def validate_entry_date(cls, v):
         if v is not None and is_future(v):
@@ -48,7 +53,10 @@ class ResultUpdate(BaseModel):
     qualifiers: Optional[UUID] = None
     calculated_result: Optional[str] = Field(None, max_length=255)
     entry_date: Optional[datetime] = None
-    entered_by: Optional[UUID] = None
+    entered_by: Optional[UUID] = Field(
+        None,
+        description="Changing the recorded author requires result:review",
+    )
     custom_attributes: Optional[Dict[str, Any]] = Field(None, description="Custom attributes as JSON")
     replicate: Optional[int] = Field(None, ge=1)
 

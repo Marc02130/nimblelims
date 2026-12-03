@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.core.rbac import require_config_edit
+from app.core.rbac import require_config_edit, require_parser_read
 from app.core.security import get_current_user
 from app.core.uploads import read_upload_capped
 from app.database import get_db
@@ -27,7 +27,7 @@ from models.user import User
 router = APIRouter(prefix="/data-parsers", tags=["data-parsers"])
 
 
-def _svc(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> DataParserService:
+def _svc(db: Session = Depends(get_db), user: User = Depends(require_parser_read)) -> DataParserService:
     return DataParserService(db, current_user=user)
 
 
@@ -163,7 +163,7 @@ def upload_setup_file(
 @router.get("/{parser_id}/setup-files", response_model=List[SetupFileMeta])
 def list_setup_files(
     parser_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_config_edit),
     db: Session = Depends(get_db),
 ):
     return DataParserService(db, current_user=user).list_setup_files(parser_id)

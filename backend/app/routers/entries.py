@@ -17,6 +17,7 @@ import csv
 import io
 
 from app.database import get_db
+from app.core.csv_cells import neutralize_formula
 from app.core.rbac import require_experiment_manage
 from app.services.entry_service import EntryService
 from app.services.aliquot_plan_service import AliquotPlanService
@@ -266,7 +267,8 @@ def export_entry(
             d = row.model_dump()
             for k, v in list(d.items()):
                 if v is not None and not isinstance(v, (str, int, float, bool)):
-                    d[k] = str(v)
+                    v = str(v)
+                d[k] = neutralize_formula(v)
             writer.writerow({k: d.get(k) for k in fieldnames})
         buf.seek(0)
         return StreamingResponse(

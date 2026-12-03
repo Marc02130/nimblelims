@@ -28,7 +28,7 @@ class PermissionCreate(BaseModel):
 
 
 class PermissionUpdate(BaseModel):
-    """Schema for updating a permission"""
+    """Schema for updating a permission. A name other than the current one is refused."""
     name: Optional[str] = None
     description: Optional[str] = None
     active: Optional[bool] = None
