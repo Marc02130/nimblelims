@@ -72,8 +72,12 @@ def update_permission(
     db: Session = Depends(get_db)
 ):
     """
-    Update a permission.
+    Update a permission's description or active flag.
     Requires user:manage or config:edit permission.
+
+    The name is immutable. Authorization checks the name on the permission
+    rows linked to a role, so renaming a row would move every role that holds
+    it onto whatever name it takes.
     """
     permission = db.query(Permission).filter(Permission.id == permission_id).first()
     if not permission:
@@ -82,15 +86,12 @@ def update_permission(
             detail="Permission not found"
         )
     
-    updates = explicit_updates(permission_data, permission, refuse_null={"active"})
+    updates = explicit_updates(permission_data, permission, refuse_null={"active", "name"})
     if "name" in updates and updates["name"] != permission.name:
-        existing_permission = db.query(Permission).filter(Permission.name == updates["name"]).first()
-        if existing_permission:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Permission name already exists"
-            )
-        permission.name = updates["name"]
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Permission names cannot be changed"
+        )
     
     if "description" in updates:
         permission.description = updates["description"]
