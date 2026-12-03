@@ -308,24 +308,38 @@ class RoutingService:
         )
         return [r.sample_type_id for r in rows]
 
+    def _definition_step(
+        self, step_id: UUID, definition_id: Optional[UUID]
+    ) -> ELNProcessDefinitionStep:
+        query = self.db.query(ELNProcessDefinitionStep).filter(
+            ELNProcessDefinitionStep.id == step_id
+        )
+        if definition_id is not None:
+            query = query.filter(
+                ELNProcessDefinitionStep.process_definition_id == definition_id
+            )
+        step = query.first()
+        if not step:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Process definition step not found")
+        return step
+
+    def read_definition_step_accepted_types(
+        self, definition_id: UUID, step_id: UUID
+    ) -> List[UUID]:
+        """Allow-list for a step, only when that step belongs to the definition."""
+        step = self._definition_step(step_id, definition_id)
+        return self.list_step_accepted_types(step.id)
+
     def replace_step_accepted_types(
         self,
         step_id: UUID,
         sample_type_ids: Sequence[UUID],
         definition_id: Optional[UUID] = None,
     ) -> List[UUID]:
-        step = (
-            self.db.query(ELNProcessDefinitionStep)
-            .filter(ELNProcessDefinitionStep.id == step_id)
-            .first()
-        )
-        if not step:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Process definition step not found")
-        if definition_id is not None and step.process_definition_id != definition_id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Process definition step not found")
+        step = self._definition_step(step_id, definition_id)
         existing = (
             self.db.query(StepAcceptedSampleType)
-            .filter(StepAcceptedSampleType.step_id == step_id)
+            .filter(StepAcceptedSampleType.step_id == step.id)
             .all()
         )
         for row in existing:
@@ -337,7 +351,7 @@ class RoutingService:
                 continue
             seen.add(sid)
             self.db.add(
-                StepAcceptedSampleType(step_id=step_id, sample_type_id=sid)
+                StepAcceptedSampleType(step_id=step.id, sample_type_id=sid)
             )
         self.db.flush()
         try:
