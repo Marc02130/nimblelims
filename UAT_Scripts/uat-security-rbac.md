@@ -480,6 +480,50 @@ Verify that a process-definition step's accepted sample types can be read only w
 
 ---
 
+## Test Case 6: Analyte Instrument Synonyms Stay Inside the Lab
+
+### Test Case ID
+TC-RBAC-ANALYTE-ALIASES-001
+
+### Description
+Verify that analyte aliases (instrument / contract-lab column synonyms) are returned only to users whose stored role holds `config:edit`, `test:configure`, `analysis:manage`, or `result:enter`. Client portal and no-permission sessions still read the analyte catalog, but every `aliases` list is empty and `GET /analytes/{id}/aliases` is refused.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Analytes** | Analyte A (active) with alias `ALIAS-A`; Analyte B (inactive) with alias `ALIAS-B` |
+| **Users** | `client`, `lab-tech`, `admin` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `client`, `GET /analytes?page=1&size=100` and copy Analyte A's id | **200**. Every row has `aliases: []`. `ALIAS-A` is not in the body |
+| 2 | As `client`, `GET /analytes?page=1&size=100&active=false`, then `GET /analytes/{A}` and `GET /analytes/{B}` | `aliases: []` on every row. Neither alias appears in any body |
+| 3 | As `client`, `GET /analytes/{A}/aliases`, then `{B}` | **403** both times. No alias in the body |
+| 4 | As `client`, send a token whose `permissions` claim lists `config:edit`, then repeat step 3 | **403**. Permissions come from the stored role, not the token |
+| 5 | As `client`, `POST /analytes/{A}/aliases` and `DELETE /analytes/{A}/aliases/{alias_id}` | **403** both times. Alias rows unchanged |
+| 6 | As `lab-tech`, `GET /analytes/{A}/aliases` and `GET /analytes/{A}` | **200**. `ALIAS-A` returned on both |
+| 7 | As `admin`, open **Admin → Analytes**, edit Analyte A | The form lists `ALIAS-A`; add/remove still works |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Client and no-permission users never receive alias strings from any analyte read | ✓ | ✗ |
+| A forged permission claim in the token does not unlock aliases | ✓ | ✗ |
+| Lab roles and analyte administrators still read aliases | ✓ | ✗ |
+| Alias create/delete stays on the configuration permissions | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-12 (User Authentication)
