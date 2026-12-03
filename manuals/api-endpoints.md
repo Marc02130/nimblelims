@@ -1517,6 +1517,8 @@ Soft-delete a user.
 ### GET /roles
 List all active roles.
 
+**Requires:** `user:manage` or `config:edit` permission
+
 ### POST /roles
 Create a new role.
 
@@ -1531,6 +1533,11 @@ Update a role.
 Soft-delete a role.
 
 **Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH.
+
+### GET /roles/{id}/permissions
+List the active permissions assigned to a role.
+
+**Requires:** `user:manage` or `config:edit` permission. Other signed-in users receive 403, and the 403 body names no permissions.
 
 ### PUT /roles/{id}/permissions
 Update permissions for a role.

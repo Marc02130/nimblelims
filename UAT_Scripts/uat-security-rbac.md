@@ -115,13 +115,14 @@ Verify user authentication with username/password, JWT token generation, token v
 | 9 | **Test Inactive User** | |
 | 9.1 | Set user active = false in database | User deactivated |
 | 9.2 | Attempt login with valid credentials | Form submits |
-| 9.3 | Verify error response | HTTP 401 Unauthorized:<br>- Error message: "User account is inactive" |
+| 9.3 | Verify error response | HTTP 401 Unauthorized:<br>- Error message: "Incorrect username or password" (same as steps 7.4 and 8.4)<br>- Header: `WWW-Authenticate: Bearer`<br>- The response must not reveal that the password matched |
+| 9.4 | Repeat step 9.2 more than `LOGIN_MAX_FAILURES` times from the same address | Attempts count toward lockout like a wrong password; HTTP 429 `login_locked` once the limit is reached |
 
 ### Expected Results - Invalid Credentials
 
 | Category | Expected Outcome |
 |----------|------------------|
-| **Error Response** | - HTTP 401 Unauthorized<br>- Error message: "Incorrect username or password" or "User account is inactive"<br>- Header: `WWW-Authenticate: Bearer`<br>- No token returned |
+| **Error Response** | - HTTP 401 Unauthorized<br>- Error message: "Incorrect username or password" for unknown usernames, wrong passwords, and inactive accounts alike<br>- Header: `WWW-Authenticate: Bearer`<br>- No token returned |
 | **UI Feedback** | - Error message displayed on login form<br>- User remains on login page<br>- No token stored |
 
 ### Pass/Fail Criteria
