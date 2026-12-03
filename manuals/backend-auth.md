@@ -17,7 +17,7 @@ This implementation provides a complete authentication system for the NimbleLIMS
 - **POST /auth/logout**: Clears auth cookies (CSRF required when cookie session present)
 - **GET /auth/me**: Current user (cookie **or** `Authorization: Bearer`; includes `must_change_password`)
 - **POST /auth/verify-email**: Email verification (stub implementation; disabled in production)
-- **POST /auth/password-reset**: Email a one-time reset link. No login. The response does not say whether the email exists. **503** with the same message for every caller when SMTP is not configured (no account lookup).
+- **POST /auth/password-reset**: Email a one-time reset link. No login. The response does not say whether the email exists, in its body or in how long it takes: the account lookup, the hourly cap, the token write, and the SMTP send run in a background task after the response is sent, for every address. **503** with the same message for every caller when SMTP is not configured (no account lookup).
 - **POST /auth/password-reset/confirm**: Set a new password from that link. Does not sign in. Clears `must_change_password` and login lockout. Older sessions for that user stop working.
 
 ### 3. Security Features
