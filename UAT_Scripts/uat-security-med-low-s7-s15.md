@@ -250,6 +250,27 @@ Folded: **cross-client deny** on empty tube, not only dest INSERT.
 |--------|-------------|--------|------|-------|
 | Pass | Pass | Tobias | 2026-08-21 | `alice-tech` GET/PATCH david empty tube 404/404. Residual: own `created_by` empty tube GET 200, PATCH 500 not 403 (Sec10, not a hold) |
 
+### TC-S11-004 — Run checklist follows its run's client (Required)
+
+**Maps to:** migration `0124_run_checklist_client_scope`
+
+Setup: as `admin`, create a Lab Technician user in PharmaTest CRO (`client-cro-002`, not `alice-tech`'s NovaBio). Sign in as that user and create a LIMS run, a checklist on it, and two queued steps (one moved to in process). Note the run id, checklist id, and step ids. `alice-tech` and `carol-manager` are NovaBio.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `alice-tech`, GET `/v1/lims-runs/{run_id}` | **404** |
+| 2 | As `alice-tech`, GET `/v1/lims-run-checklists/{checklist_id}` and `.../steps` | **404**, no checklist name or step notes in the body |
+| 3 | As `alice-tech`, GET `/v1/lims-run-checklist-steps/{step_id}` | **404** |
+| 4 | As `alice-tech`, PATCH `.../{step_id}/notes`, POST `.../start`, `.../complete`, `.../fail` | **404**; as `admin`, the step's notes and status are unchanged |
+| 5 | As `alice-tech`, POST `/v1/lims-run-checklists/{checklist_id}/steps` and DELETE `/v1/lims-run-checklists/{checklist_id}` | **404**; as `admin`, the checklist and its step count are unchanged |
+| 6 | As `carol-manager`, GET `/v1/lims-run-checklists/{checklist_id}` | **404** |
+| 7 | As `admin`, GET `/v1/lims-run-checklists/{checklist_id}` | **200** |
+| 8 | As `alice-tech`, create a run, add a checklist with a step, start and complete the step, then delete the checklist | **201** / **200** / **204** |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)

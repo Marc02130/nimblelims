@@ -32,7 +32,7 @@ Operator SoT: [HOWTO.md](HOWTO.md) § Later execution. **X-1** (2026-09-11).
 | `ExperimentData`              | Imported data rows (one row typically = one instrument reading / well)      | `row_data` (JSONB), optional `well_position`, `sample_id`, `container_id` |
 | `InstrumentParser`            | Column mapping config for importing instrument files                        | Learned or defined per template |
 | `RobotWorklistConfig`         | Configuration for generating robot transfer worklists                       | Currently generic CSV (source/dest/volume) |
-| `LimsRunChecklist` / `LimsRunChecklistStep` | Sub-process tracking within a run (e.g. "Sample Prep", "Bioanalysis")     | Exists but not yet wired in main UI |
+| `LimsRunChecklist` / `LimsRunChecklistStep` | Sub-process tracking within a run (e.g. "Sample Prep", "Bioanalysis")     | Exists but not yet wired in main UI. Visible only with its run: a checklist or step on a run the caller cannot open is 404 by id, the same as the run |
 
 ### LimsRun
 
