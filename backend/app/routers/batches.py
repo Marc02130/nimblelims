@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_, text, func
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
+from sqlalchemy.exc import IntegrityError
+from app.core.db_errors import unique_conflict
 from app.database import get_db
 from models.batch import Batch, BatchContainer
 from models.container import Container, Contents, ContainerType
@@ -961,6 +963,9 @@ def create_batch(
     try:
         db.commit()
         db.refresh(batch)
+    except IntegrityError as e:
+        db.rollback()
+        raise unique_conflict(e) from e
     except Exception as e:
         db.rollback()
         import logging
