@@ -433,6 +433,56 @@ Verify that `config:edit` alone cannot create, change, or deactivate users, and 
 
 ---
 
+## Test Case 5: Completing a Test or Setting Its Review Date Requires Result Review
+
+### Test Case ID
+TC-RBAC-TEST-REVIEW-001
+
+### Description
+Verify that a user with `test:update` / `test:assign` but without `result:review` cannot mark a test Complete or store a review date through the general test routes, that only entries on the `test_status` list are accepted as a test status, and that `PATCH /tests/{id}/status` records the signed-in user as the technician.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Lab Technician** | Seeded `lab-tech` (no `result:review`) |
+| **Lab Manager** | Seeded `lab-manager` (has `result:review`) |
+| **Test** | One active test in **In Process**, with no review date, on a sample both users can access |
+| **List ids** | From `GET /lists`: the `test_status` entries **Complete** and **In Analysis**, and any entry on another list (for example a sample status) |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `lab-tech`, `PATCH /tests/{id}/review` with a past `review_date` | **403** `Permission 'result:review' required` |
+| 2 | As `lab-tech`, `PATCH /tests/{id}/status` with the Complete id, a past `review_date`, and another user's `technician_id` | **403**. Test status, review date, technician, and sample status unchanged |
+| 3 | As `lab-tech`, `PATCH /tests/{id}` with the Complete id (with and without `review_date`) | **403**. Test unchanged |
+| 4 | As `lab-tech`, `PATCH /tests/{id}` with only `review_date` | **403**. Review date still empty |
+| 5 | As `lab-tech`, `POST /tests/` with the Complete id, or with In Process and a `review_date` | **403**. No test row created |
+| 6 | As `lab-tech`, `PATCH /tests/{id}/status` with the In Analysis id and another user's `technician_id` | **200**. Status is In Analysis. `technician_id` is `lab-tech`. Review date still empty |
+| 7 | As `lab-manager`, `PATCH /tests/{id}/status` (and `PATCH /tests/{id}`) with an entry from a list other than `test_status` | **400** `Invalid status ID: not an active entry on the test status list`. Test unchanged |
+| 8 | As `lab-manager`, `PATCH /tests/{id}/review` with a past `review_date` | **200**. Test Complete with that review date. Sample moves to Reviewed when all its tests are Complete |
+| 9 | As `lab-tech`, open the reviewed test in **Tests → Edit**, change only the description, save | **200**. Description saved. Status and review date unchanged |
+| 10 | As `lab-tech`, `PATCH /tests/{id}` with `review_date: null` or a different review date on the reviewed test | **403**. Review date unchanged |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Without `result:review`, no route except review sets Complete or a review date | ✓ | ✗ |
+| Only `test_status` list entries are accepted as a test status | ✓ | ✗ |
+| Status route records the signed-in user as technician | ✓ | ✗ |
+| Non-complete status changes and unchanged form resubmits still work for technicians | ✓ | ✗ |
+| Review route still completes the test and can mark the sample Reviewed | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-12 (User Authentication)
@@ -581,6 +631,7 @@ batch:manage, batch:read
 | TC-RLS-CLIENT-ISOLATION-003 | | | | |
 | TC-RLS-SYSTEM-CLIENT-004 | | | | |
 | TC-FRONTEND-CLIENT-ISOLATION-005 | | | | |
+| TC-RBAC-TEST-REVIEW-001 | | | | |
 
 ---
 
