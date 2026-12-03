@@ -297,9 +297,9 @@ Bulk accession multiple samples with common fields and unique per-sample data (U
 }
 ```
 
-**Response:** List of created samples
+**Response:** **201** with the list of created samples
 
-**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction.
+**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction. A name, container name, or `client_sample_id` already on a row the caller can see → **400** naming it. `client_sample_id` is unique within the project. Any other unique collision → **409** `That record already exists.`
 
 ### GET /samples/{id}
 Get a specific sample by ID.

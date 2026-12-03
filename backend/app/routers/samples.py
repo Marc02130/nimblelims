@@ -885,7 +885,11 @@ def accession_sample(
         )
 
 
-@router.post("/bulk-accession", response_model=List[SampleResponse])
+@router.post(
+    "/bulk-accession",
+    response_model=List[SampleResponse],
+    status_code=status.HTTP_201_CREATED,
+)
 def bulk_accession_samples(
     bulk_data: BulkSampleAccessioningRequest,
     current_user: User = Depends(require_sample_create),
