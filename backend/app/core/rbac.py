@@ -313,6 +313,23 @@ require_experiment_manage = require_permission("experiment:manage")
 # Must match the data_parsers / parser_analyses SELECT policy (0122).
 require_parser_read = require_any_permission(["config:edit", "experiment:manage"])
 
+_param_def_permission = require_any_permission(["config:edit", "test:assign"])
+
+
+def require_param_def_read(current_user: User = Depends(_param_def_permission)) -> User:
+    """Method-parameter catalog: config editors and lab staff who order tests.
+
+    The seeded Client role still holds test:assign, so it is refused by name.
+    Must match the analysis_param_defs SELECT policy (0124).
+    """
+    if current_user.role is not None and current_user.role.name == "Client":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Client role cannot read method parameters",
+        )
+    return current_user
+
+
 # Role-based dependencies
 require_admin = require_role("Administrator")
 require_lab_manager = require_any_role(["Administrator", "Lab Manager"])
