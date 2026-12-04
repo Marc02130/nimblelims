@@ -524,6 +524,53 @@ Verify that analyte aliases (instrument / contract-lab column synonyms) are retu
 
 ---
 
+## Test Case 7: Lab Roles Read but Do Not Change Shared Process Definitions
+
+### Test Case ID
+TC-RBAC-PROCESS-DEF-CATALOG-001
+
+### Description
+Verify that every lab role can read and instantiate the shared process-definition catalog, but changing an existing definition (rename, description, deactivate, add step) needs `config:edit`, through the API and through the table policies (migration `0135_process_def_write_rls`).
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Process definition** | Definition A created by `admin`, active, one step named `Extraction` |
+| **Users** | `alice-tech` (Lab Technician, NovaBio client), `lab-tech` and `lab-manager` (System client), `client`, `admin` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `alice-tech`, `GET /v1/eln-process-definitions` and `GET /v1/eln-process-definitions/{A}` | **200**. Definition A and its `Extraction` step are listed |
+| 2 | As `alice-tech`, `PATCH /v1/eln-process-definitions/{A}` with a new `name`, then a new `description`, then `active: false` | **403** `Permission 'config:edit' required` each time. Definition A unchanged |
+| 3 | As `alice-tech`, `POST /v1/eln-process-definitions/{A}/steps` with one of her own templates | **403**. Definition A still has only `Extraction` |
+| 4 | Repeat steps 2–3 as `lab-tech` and as `lab-manager` | **403** each time. Definition A unchanged |
+| 5 | As `alice-tech`, `POST /v1/eln-process-definitions/{A}/instantiate` | **201**. The new process has only the `Extraction` step |
+| 6 | As `alice-tech`, `POST /v1/eln-process-definitions` with one step, then `POST /v1/eln-processes` with free-form `steps` | **201** both times. Later `PATCH` of her own definition is **403** |
+| 7 | As `client`, `GET` and `PATCH /v1/eln-process-definitions/{A}` | **403** both times |
+| 8 | As `admin`, `PATCH /v1/eln-process-definitions/{A}` with a new description, then add a step | **200** and **201** |
+| 9 | In `psql`, `SET ROLE lims_app`, set `app.current_user_id` to `alice-tech`, then `UPDATE eln_process_definitions SET active = false WHERE id = '{A}'` and `INSERT` a step into Definition A | `UPDATE 0`. The `INSERT` fails with a row-level security error |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Every lab role can read and instantiate the catalog | ✓ | ✗ |
+| Without `config:edit`, no lab role can rename, describe, deactivate, or add a step to an existing definition | ✓ | ✗ |
+| The table policies refuse the same writes when the API is bypassed | ✓ | ✗ |
+| Lab roles can still create new definitions and free-form processes | ✓ | ✗ |
+| Administrator can still change the catalog | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-12 (User Authentication)
