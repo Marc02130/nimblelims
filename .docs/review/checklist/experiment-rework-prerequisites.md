@@ -55,7 +55,7 @@ This document captures issues, inconsistencies, gaps, and bugs that should be re
 
 ### Name Uniqueness
 - Experiments: enforced at DB level (global).
-- Runs: deliberately **not** globally unique; service layer does per-client check via `created_by → user.client_id`.
+- Runs: deliberately **not** globally unique; unique per client via `created_by → user.client_id`. The service checks first and the database enforces it (trigger `lims_runs_refuse_duplicate_name`, 0135, replacing 0049's global `uq_lims_runs_name`).
 
 ### Soft Delete / Active
 - ELN uses `active`.

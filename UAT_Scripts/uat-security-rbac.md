@@ -480,6 +480,52 @@ Verify that a process-definition step's accepted sample types can be read only w
 
 ---
 
+## Test Case 6: LIMS Run Names Are Scoped to the Client
+
+### Test Case ID
+TC-RBAC-RUN-NAME-001
+
+### Description
+Verify that a LIMS run name is unique only within the client of the user who created the run (migration `0135_lims_run_name_client_scope`). A lab user cannot learn or reserve another client's run name through create, rename, or rerun, and a same-client duplicate is still refused.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Clients** | Client A and Client B, each with one Lab Technician (`tech-a`, `tech-b`) and a second Lab Technician in Client A (`tech-a2`) |
+| **Analysis** | One active analysis |
+| **Run** | `tech-b` has a draft run named `Plate B-001` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `tech-a`, `GET /v1/lims-runs` and `GET /v1/lims-runs/{Plate B-001 id}` | `Plate B-001` is not listed; the GET is **404** |
+| 2 | As `tech-a`, `POST /v1/lims-runs` with name `Plate B-001` | **201**. A new run with a new id; `tech-b`'s run is unchanged and still hidden from `tech-a` |
+| 3 | As `tech-a`, create `Plate A-001`, then as `tech-b` create `Plate A-001` | Both **201**. Each tech lists only their own client's run |
+| 4 | As `tech-a`, rename a draft run to `Plate B-001` via `PATCH /v1/lims-runs/{id}` | **200** if `tech-a`'s client has no other run with that name |
+| 5 | As `tech-a`, start a run, then `POST /v1/lims-runs/{id}/rerun` with name `Plate B-001`, and again with no name when Client B holds `<name> rerun` | Both **201**. The default name is `<name> rerun` (no ` 2` suffix caused by Client B) |
+| 6 | As `tech-a2`, `POST /v1/lims-runs` with name `Plate A-001` | **400** `LIMS run 'Plate A-001' already exists`. No second Client A row is created |
+| 7 | As `tech-a`, rename another run to `Plate A-001` | **400**. The run keeps its old name |
+| 8 | Send step 6 twice at the same time from `tech-a` and `tech-a2` with a new name | One **201**, one **400**. Exactly one Client A row with that name |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Another client's run name never causes a conflict on create, rename, or rerun | ✓ | ✗ |
+| Saving a name never blocks another client from using it | ✓ | ✗ |
+| The other client's run stays hidden (list and GET) | ✓ | ✗ |
+| A same-client duplicate is **400** and adds or changes no row, including concurrent saves | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-12 (User Authentication)

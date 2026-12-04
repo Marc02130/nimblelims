@@ -37,6 +37,7 @@ Operator SoT: [HOWTO.md](HOWTO.md) § Later execution. **X-1** (2026-09-11).
 ### LimsRun
 
 - Table: `lims_runs`
+- `name` is unique within the client of the user who created the run, the same boundary that decides who can see the run. Two clients can each have a run with the same name. Create, rename, and an explicit rerun name are **400** `already exists` only when a run in your own client has that name; the default rerun name skips only your client's names. The database enforces this (trigger `lims_runs_refuse_duplicate_name`, migration 0135), including two saves sent at the same time.
 - Status is a strict enum (`LimsRunStatus`) with two lifecycles controlled by the template's `lifecycle_type`.
 - Key timestamps: `started_at`, `completed_at`, `published_at`, `canceled_at`, `rejected_at`, plus `created_at` and `modified_at`. Those columns are `timestamptz`. The API sends each of them as UTC with `Z`. The run page shows them in the browser's local time, so a run created at 7:23 PM US Eastern is `2026-10-18T23:23:00Z`, not 11:23 PM.
 - `status_reason`, `rejected_at`, and `failed_by` record a **Fail** (`rejected_at` keeps its original name). `failed_by` is the user who failed the run; it is empty on runs failed before it was recorded. Status becomes `failed`. Imported rows stay.
