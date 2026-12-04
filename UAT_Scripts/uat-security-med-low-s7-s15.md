@@ -292,6 +292,26 @@ Setup: as `admin`, create a Lab Technician user in PharmaTest CRO (`client-cro-0
 |--------|-------------|--------|------|-------|
 | | | | | |
 
+### TC-S11-006 — Sample names are unique per project, not across clients (Required)
+
+**Maps to:** migration `0135_sample_name_project_scope`
+
+Setup: as `admin`, create a Lab Technician in PharmaTest CRO (`client-cro-002`) on one PharmaTest project Q. As that user, POST `/samples` on Q with name `XT-NAME-001`. `alice-tech` is NovaBio, on project P, and cannot see Q.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `alice-tech`, GET the PharmaTest sample by id | **404** |
+| 2 | As `alice-tech`, POST `/samples` on P with name `XT-NAME-001`, then with an unused name | **200** / **200**; neither body says the name exists |
+| 3 | As `alice-tech`, POST `/samples/accession` and `/samples/bulk-accession` on P with name `XT-NAME-002` / `XT-NAME-003` after the PharmaTest user has saved those names on Q | **200** / **201** |
+| 4 | As `alice-tech`, PATCH a P sample's `name` to `XT-NAME-004` after the PharmaTest user has saved it on Q | **200** |
+| 5 | As `alice-tech`, POST `/samples` on P with name `XT-NAME-005`. Then, as the PharmaTest user, POST `/samples` on Q with `XT-NAME-005` | **200** / **200**: the first client did not reserve the name |
+| 6 | As `alice-tech`, POST `/samples` on P with `XT-NAME-001` again, and PATCH another P sample's name to `XT-NAME-001` | **409** `A sample with this name already exists in this project.`; no second row, old name kept |
+| 7 | As `admin`, query `samples` by name `XT-NAME-001` | Two rows: one on P, one on Q, each unchanged |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)

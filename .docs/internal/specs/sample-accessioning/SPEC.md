@@ -52,7 +52,7 @@ Results-entry API/UI as ship blocker; aliquot/derivative; intake-profile engine;
 
 | Column | Rule at intake |
 |--------|----------------|
-| `name` | Unique lab ID from name template / sequence (**CORE**) |
+| `name` | Lab ID from name template / sequence (**CORE**); unique within the project |
 | `sample_type`, `matrix`, `status` | Required FKs → `list_entries`; status written as Available for Testing |
 | `project_id` | Required (**CORE**) |
 | `received_date` | Set on receive (**CORE**) |

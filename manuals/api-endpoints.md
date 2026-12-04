@@ -125,6 +125,8 @@ Create a new sample.
 - Non-System/Admin users can only create samples for projects where `project.client_id = user.client_id`
 - Returns `403 Forbidden` if attempting to create sample for another client's project
 
+**Sample name:** unique within the project, not across the lab. A name already on a sample in the same project → **409** `A sample with this name already exists in this project.` A name used only in another project, including another client's, does not conflict. The same rule applies to `POST /samples/accession`, `POST /samples/bulk-accession`, and renames through `PATCH /samples/{id}`.
+
 ### POST /samples/receive
 **CORE / OOB receive happy path.** Create Sample + **1..N Containers** + Contents in **one transaction**.
 
@@ -262,6 +264,8 @@ These are explicit later planning actions, not calls that Receive or asked-for c
 
 **Response:** Sample with created tests
 
+**Errors:** `name` already on a sample in the same project → **409** `A sample with this name already exists in this project.` Any other unique collision → **409** `That record already exists.`
+
 **Note:** Legacy path often creates containers via separate frontend calls (orphan risk). Atomic receive avoids that.
 
 ### POST /samples/bulk-accession
@@ -299,7 +303,7 @@ Bulk accession multiple samples with common fields and unique per-sample data (U
 
 **Response:** **201** with the list of created samples
 
-**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction. A name, container name, or `client_sample_id` already on a row the caller can see → **400** naming it. `client_sample_id` is unique within the project. Any other unique collision → **409** `That record already exists.`
+**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction. A sample name already in the target project, or a container name or `client_sample_id` already on a row the caller can see → **400** naming it. Sample names and `client_sample_id` are unique within the project. Any other unique collision → **409** `That record already exists.`
 
 ### GET /samples/{id}
 Get a specific sample by ID.
@@ -338,6 +342,7 @@ Partially update a sample (edit mode).
 **Features:**
 - Partial updates: Only send fields that need to change
 - Custom attributes validation: Validated against active configurations for 'samples' entity type
+- Rename: a `name` already on another sample in the same project → **409** `A sample with this name already exists in this project.` and the old name is kept
 - Audit fields: Automatically updates `modified_at` and `modified_by` with current user and timestamp
 - Atomic transaction: All updates succeed or fail together
 - RLS enforcement: User must have access to sample's project (enforced by RLS policies)

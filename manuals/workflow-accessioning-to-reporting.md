@@ -184,9 +184,9 @@ The three-step `/accessioning` wizard is **removed**. `/accessioning` redirects 
    - Review all samples in bulk view
    - Submit via POST `/samples/bulk-accession` to create all samples, containers, contents, and tests atomically
    - System validates:
-     - No duplicate sample names
+     - No duplicate sample names in the target project (names are unique per project; another project's or client's name does not conflict)
      - No duplicate container names
-     - No duplicate client_sample_ids
+     - No duplicate client_sample_ids (unique per project)
    - All-or-nothing transaction (rolls back on any error)
    - **Note**: Bulk accessioning uses a single endpoint that creates everything in one transaction, unlike single sample accessioning which uses separate calls.
 
