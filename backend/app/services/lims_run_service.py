@@ -98,9 +98,33 @@ class LimsRunService:
 
     # ---------- CRUD ----------
 
+    def _client_of(self, user_id: Optional[uuid.UUID]) -> Optional[uuid.UUID]:
+        if user_id is None:
+            return None
+        if self.current_user is not None and self.current_user.id == user_id:
+            return self.current_user.client_id
+        return self.db.execute(
+            select(User.client_id).where(User.id == user_id)
+        ).scalar_one_or_none()
+
+    def _name_taken(
+        self,
+        name: str,
+        creator_id: Optional[uuid.UUID],
+        exclude_id: Optional[uuid.UUID] = None,
+    ) -> bool:
+        """Names are unique per client of the run's creator (lims_runs_access, 0135).
+
+        A run in another client never counts, so the answer cannot reveal it.
+        """
+        client_id = self._client_of(creator_id)
+        if client_id is None:
+            return False
+        other = self.run_repo.get_by_name_for_client(name, client_id)
+        return other is not None and other.id != exclude_id
+
     def create_run(self, data: LimsRunCreate) -> LimsRun:
-        # Global unique name (aligned with other first-class entities)
-        if self.run_repo.get_by_name(data.name):
+        if self._name_taken(data.name, self._user_id()):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"LIMS run '{data.name}' already exists",
@@ -177,8 +201,7 @@ class LimsRunService:
             )
         kwargs: dict = {"modified_by": self._user_id()}
         if data.name is not None:
-            other = self.run_repo.get_by_name(data.name)
-            if other and other.id != run_id:
+            if self._name_taken(data.name, run.created_by, exclude_id=run.id):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"LIMS run '{data.name}' already exists",
@@ -960,14 +983,15 @@ class LimsRunService:
         return created
 
     def _unique_run_name(self, base: str) -> str:
+        creator_id = self._user_id()
         candidate = base[:255]
-        if not self.run_repo.get_by_name(candidate):
+        if not self._name_taken(candidate, creator_id):
             return candidate
         n = 2
         while n < 1000:
             suffix = f" {n}"
             candidate = f"{base[: 255 - len(suffix)]}{suffix}"
-            if not self.run_repo.get_by_name(candidate):
+            if not self._name_taken(candidate, creator_id):
                 return candidate
             n += 1
         raise HTTPException(

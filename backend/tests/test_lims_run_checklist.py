@@ -89,13 +89,14 @@ def step(client: TestClient, auth_headers, process):
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestRunNameRegression:
-    """Global unique LIMS run names (aligned with experiments/templates)."""
+    """LIMS run names are unique per client of the run's creator (0135)."""
 
-    def test_create_run_cross_client_same_name_rejected(
+    def test_create_run_cross_client_same_name_allowed(
         self, client: TestClient, auth_headers, experiment_template, db_session, run_analysis_id
     ):
         """
-        Run names are globally unique. A second client cannot reuse an existing run name.
+        A second client can reuse a run name another client holds, and still
+        cannot repeat a name within its own client.
         """
         from app.core.security import get_password_hash
         from models.user import User, Role
@@ -169,19 +170,17 @@ class TestRunNameRegression:
         )
         assert r1.status_code == 201, r1.text
 
-        # Client 2 reuses shared_name — must fail (global unique)
-        r2_run = client.post(
-            "/v1/lims-runs",
-            json={
-                "name": shared_name,
-                "experiment_template_id": template2_id,
-                "analysis_id": run_analysis_id,
-            },
-            headers=headers2,
-        )
-        assert r2_run.status_code == 400, (
-            f"Expected 400 for global duplicate name, got {r2_run.status_code}: {r2_run.text}"
-        )
+        run2_payload = {
+            "name": shared_name,
+            "experiment_template_id": template2_id,
+            "analysis_id": run_analysis_id,
+        }
+        r2_run = client.post("/v1/lims-runs", json=run2_payload, headers=headers2)
+        assert r2_run.status_code == 201, r2_run.text
+        assert r2_run.json()["id"] != r1.json()["id"]
+
+        r2_again = client.post("/v1/lims-runs", json=run2_payload, headers=headers2)
+        assert r2_again.status_code == 400, r2_again.text
 
 
 # ──────────────────────────────────────────────────────────────────────────────

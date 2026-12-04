@@ -36,9 +36,6 @@ class LimsRunRepository:
             .first()
         )
 
-    def get_by_name(self, name: str) -> Optional[LimsRun]:
-        return self.db.query(LimsRun).filter(LimsRun.name == name).first()
-
     def list(
         self,
         template_id: Optional[uuid.UUID] = None,
