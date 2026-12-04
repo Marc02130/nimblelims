@@ -14,7 +14,7 @@ This document captures issues, inconsistencies, gaps, and bugs that should be re
 - [x] Fix the one failing test in flexible experiments (pagination response shape) — **done**
 - [x] Standardize error handling in experiment-related frontend pages (eliminate raw `.detail` access that crashes on Pydantic V2 errors) — **done** (ExperimentsManagement, ExperimentRunDetail, ExperimentTemplatesManagement now use `apiErrorMsg`)
 - [ ] Decide and document the target data model shape (one model? parent/child? "Run is an execution of Experiment"?)
-- [ ] Decide name uniqueness rule (global unique via BaseModel vs per-client service enforcement) and plan any constraint migration
+- [x] Decide name uniqueness rule (global unique via BaseModel vs per-client service enforcement) and plan any constraint migration — per owning client, `0135_client_scoped_names` (a global index exposed and reserved names across clients)
 - [ ] Decide status modeling strategy (converge on enum? keep list_entry for ELN? hybrid?)
 - [ ] Decide client scoping approach (explicit `client_id` columns + RLS vs. pure `created_by` RLS functions) for unified tables
 - [ ] Audit and fix (or accept) the dose-response fit concurrency issues (fit_in_progress + refit versioning)
@@ -54,8 +54,7 @@ This document captures issues, inconsistencies, gaps, and bugs that should be re
 - CRO vs standard lifecycles are encoded only on the Run side via `lifecycle_type` on the shared template.
 
 ### Name Uniqueness
-- Experiments: enforced at DB level (global).
-- Runs: deliberately **not** globally unique; service layer does per-client check via `created_by → user.client_id`.
+- Experiment templates, experiments, LIMS runs, and ELN processes: unique per owning client at DB level (`0135_client_scoped_names`). The owning client is the stamped `client_id`, which RLS also compares.
 
 ### Soft Delete / Active
 - ELN uses `active`.

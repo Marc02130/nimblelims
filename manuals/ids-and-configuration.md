@@ -15,7 +15,7 @@ This document describes how identifiers (IDs) work for entities like samples and
 
 - **What it is**: A unique, human-readable label (e.g. `SAMPLE-2024-001`, `PROJ-ACME-20240108-001`).
 - **Set where**: Either supplied on create/update or **auto-generated from name templates** when omitted.
-- **Used for**: Display in the UI, search, and user-facing identification. Must be unique per entity type (enforced by `name` column and, for generated names, by the name-generation logic).
+- **Used for**: Display in the UI, search, and user-facing identification. Must be unique per entity type within the scope that row-level security grants (enforced by a unique index and, for generated names, by the name-generation logic): projects, client projects, experiments, experiment templates, LIMS runs, and ELN processes per client; samples per project; tests per sample. Another client's name never conflicts. Other entities (lists, analyses, units, container barcodes, batches, …) stay unique lab-wide.
 - **Storage**: Stored in the entity table’s `name` column. **Which** name is generated is controlled by configuration (see below).
 
 So for “IDs like sample and project”: the **id** is the UUID; the **name** is the configurable, human-facing identifier. Both are stored on the entity row; only the rules for generating `name` come from configuration.
