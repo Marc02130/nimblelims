@@ -377,6 +377,55 @@ Verify QC failure detection and handling during batch results entry, with config
 
 ---
 
+## Test Case 4: Reviewed Results Cannot Be Overwritten by Batch Entry
+
+### Test Case ID
+TC-RESULTS-REVIEW-LOCK-004
+
+### Description
+Batch entry creates new results. Replacing an existing result needs `result:update`. Changing a reviewed test needs `result:review` and sends the test back for review.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Users** | Lab Technician (`result:enter`, `batch:read`; no `result:update`, no `result:review`) and Lab Manager (`result:enter`, `batch:read`, `result:update`, `result:review`) |
+| **Batch** | `BATCH-RESULTS-001` contains `TEST-REVIEW-001` |
+| **Reviewed test** | `TEST-REVIEW-001` has a replicate-1 result (raw `7.20`, reported `7.2`, a qualifier) entered by the Lab Manager, a `review_date`, and its sample is **Reviewed** |
+| **Unreviewed test** | A second test in the batch with no results, sample **Testing Complete** |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As Lab Technician, `POST /results/batch` with an in-range numeric value (`8.10` / `8.1`) for `TEST-REVIEW-001` | **403** `Permission 'result:update' required to replace an existing result`. Raw, reported, qualifier, `entered_by`, `modified_by`, `entry_date`, `review_date`, and sample status are unchanged |
+| 2 | Repeat step 1 with a text analyte value and a different qualifier | **403**; nothing changes |
+| 3 | As Lab Technician, send one request that adds a new analyte on the unreviewed test **and** replaces the reviewed result | **403**; the new analyte result is **not** saved either |
+| 4 | As Lab Technician, `POST /results` with a new replicate-1 result on `TEST-REVIEW-001` | **403** `Permission 'result:review' required to change results on a reviewed test`; still one active result |
+| 5 | As Lab Technician, `PATCH /results/{id}` on the reviewed result | **403** (`result:update` required) |
+| 6 | As Lab Technician, `POST /results/batch` with a new result on the unreviewed test | **200**; result saved with `entered_by` = technician |
+| 7 | As Lab Manager, `POST /results/batch` with a corrected value for `TEST-REVIEW-001` | **200**. Value and qualifier change. `entered_by` stays the original author, `modified_by` = Lab Manager. Test `review_date` is cleared and the sample moves to **Testing Complete** in the same save |
+| 8 | As Lab Manager, review `TEST-REVIEW-001` again (`PATCH /tests/{id}/review`) | Test gets a new `review_date`; sample returns to **Reviewed** when all tests are complete |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Technician cannot replace an existing result through batch entry | ✓ | ✗ |
+| Technician cannot add a result to a reviewed test | ✓ | ✗ |
+| A refused request saves nothing, including new rows in the same request | ✓ | ✗ |
+| Technician can still enter new results on unreviewed tests | ✓ | ✗ |
+| Reviewer correction clears the review date and moves the sample to Testing Complete | ✓ | ✗ |
+| `entered_by` is never rewritten by a correction | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
 ## Reference Documentation
 
 ### User Story US-11 (Create and Manage Batches)
@@ -538,6 +587,7 @@ Verify QC failure detection and handling during batch results entry, with config
 | TC-RESULTS-ENTRY-001 | | | | |
 | TC-RESULTS-REVIEW-002 | | | | |
 | TC-QC-FAILURE-003 | | | | |
+| TC-RESULTS-REVIEW-LOCK-004 | | | | |
 
 ---
 

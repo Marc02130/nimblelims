@@ -1,10 +1,10 @@
 """
 Results router for NimbleLims
 """
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, select
 from app.database import get_db
 from models.result import Result
 from models.test import Test
@@ -28,14 +28,43 @@ from app.core.rbac import (
     require_any_permission,
     validate_client_access
 )
-from app.core.security import get_current_user, get_user_permissions
+from app.core.security import get_current_user
 from app.core.patch_fields import explicit_updates
+from app.services.result_review_guard import ResultReviewGuard
 from datetime import datetime, timezone
 
 from app.core.lab_time import current_lab_day
 from uuid import UUID
 
 router = APIRouter()
+
+
+def _lock_result_for_write(
+    db: Session, guard: ResultReviewGuard, result_id: UUID
+) -> Tuple[Result, Test]:
+    """Lock an active result's test and sample, then the result row itself."""
+    test_id = db.execute(
+        select(Result.test_id).where(Result.id == result_id, Result.active == True)
+    ).scalar_one_or_none()
+    test = guard.lock_tests(Test.id == test_id).get(test_id) if test_id else None
+    result = None
+    if test is not None:
+        result = db.execute(
+            select(Result)
+            .where(
+                Result.id == result_id,
+                Result.test_id == test.id,
+                Result.active == True,
+            )
+            .with_for_update(of=Result)
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Result not found"
+        )
+    return result, test
 
 
 @router.get("/", response_model=ResultListResponse)
@@ -152,19 +181,12 @@ def create_result(
     Requires result:enter permission.
     """
     # Verify test exists and user has access
-    test = db.query(Test).filter(
-        Test.id == result_data.test_id,
-        Test.active == True
-    ).first()
-    
-    if not test:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Test not found"
-        )
+    guard = ResultReviewGuard(db, current_user)
+    test = guard.lock_test(result_data.test_id)
     
     # Validate client access: non-System/Admin users can only create results for their own client's projects
     validate_client_access(current_user, test.sample.project.client_id)
+    guard.authorize(test, replacing=False)
     
     # Validate custom_attributes if provided
     validated_custom_attributes = {}
@@ -197,6 +219,7 @@ def create_result(
         modified_by=current_user.id
     )
     
+    guard.reopen(test)
     db.add(result)
     db.commit()
     db.refresh(result)
@@ -259,25 +282,23 @@ def enter_batch_results_us28(
             detail="Batch has no samples"
         )
     
-    # Get all tests for samples in batch
-    tests = db.query(Test).filter(
-        Test.sample_id.in_(sample_ids),
-        Test.active == True
-    ).all()
-    
-    test_ids = {t.id for t in tests}
-    
-    # Validate all test_ids in request exist in batch
+    # Lock the requested tests that belong to this batch, and their samples.
+    # Batch membership and review state are read from these locked rows and
+    # every write below goes through them.
     requested_test_ids = {tr.test_id for tr in batch_data.results}
-    invalid_test_ids = requested_test_ids - test_ids
+    guard = ResultReviewGuard(db, current_user)
+    test_lookup = guard.lock_tests(
+        Test.id.in_(list(requested_test_ids)),
+        Test.sample_id.in_(sample_ids),
+        Test.active == True,
+    )
+
+    invalid_test_ids = requested_test_ids - set(test_lookup)
     if invalid_test_ids:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Tests not found in batch: {', '.join(str(tid) for tid in invalid_test_ids)}"
         )
-    
-    # Build test lookup
-    test_lookup = {t.id: t for t in tests}
     
     # Validation errors per row
     validation_errors = []
@@ -311,8 +332,11 @@ def enter_batch_results_us28(
     try:
         created_results = []
         updated_tests = []
+        # (entry, locked test, analysis_analytes, validated analyte results)
+        planned = []
+        seen_pairs = set()
         
-        # Process each test result entry
+        # Validate every row before anything is written
         for test_result_entry in batch_data.results:
             test = test_lookup.get(test_result_entry.test_id)
             if not test:
@@ -330,8 +354,8 @@ def enter_batch_results_us28(
             ).all()
             
             analyte_lookup = {aa.analyte_id: aa for aa in analysis_analytes}
+            accepted = []
             
-            # Process each analyte result
             for analyte_result in test_result_entry.analyte_results:
                 analyte_id = analyte_result.analyte_id
                 analysis_analyte = analyte_lookup.get(analyte_id)
@@ -397,15 +421,64 @@ def enter_batch_results_us28(
                             continue
                     except ValueError:
                         pass  # Already caught by data type validation
-                
-                # Check if result already exists (update) or create new
-                existing_result = db.query(Result).filter(
-                    Result.test_id == test_result_entry.test_id,
-                    Result.analyte_id == analyte_id,
+
+                pair = (test.id, analyte_id)
+                if pair in seen_pairs:
+                    validation_errors.append({
+                        "test_id": str(test_result_entry.test_id),
+                        "analyte_id": str(analyte_id),
+                        "error": "Analyte is listed more than once for this test"
+                    })
+                    continue
+                seen_pairs.add(pair)
+                accepted.append(analyte_result)
+
+            planned.append((test_result_entry, test, analysis_analytes, accepted))
+
+        if validation_errors:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "message": "Validation errors found",
+                    "errors": validation_errors
+                }
+            )
+
+        # Lock the replicate-1 results this request would replace, then
+        # authorize every test before any write.
+        existing_by_pair = {}
+        written_tests = {}
+        for _entry, test, _analysis_analytes, accepted in planned:
+            if not accepted:
+                continue
+            written_tests[test.id] = test
+            rows = db.execute(
+                select(Result)
+                .where(
+                    Result.test_id == test.id,
+                    Result.analyte_id.in_([ar.analyte_id for ar in accepted]),
                     Result.replicate == 1,
-                    Result.active == True
-                ).first()
-                
+                    Result.active == True,
+                )
+                .order_by(Result.created_at, Result.id)
+                .with_for_update(of=Result)
+                .execution_options(populate_existing=True)
+            ).scalars().all()
+            for row in rows:
+                existing_by_pair.setdefault((test.id, row.analyte_id), row)
+
+        replacing_test_ids = {test_id for test_id, _analyte_id in existing_by_pair}
+        for test in written_tests.values():
+            guard.authorize(test, replacing=test.id in replacing_test_ids)
+        for test in written_tests.values():
+            guard.reopen(test)
+
+        for test_result_entry, test, analysis_analytes, accepted in planned:
+            for analyte_result in accepted:
+                analyte_id = analyte_result.analyte_id
+                existing_result = existing_by_pair.get((test.id, analyte_id))
+
                 if existing_result:
                     # Update existing result
                     existing_result.raw_result = analyte_result.raw_result
@@ -493,17 +566,6 @@ def enter_batch_results_us28(
                     # Check if QC results are within expected ranges (simplified check)
                     # In practice, this would check against QC acceptance criteria
                     pass
-        
-        # If validation errors exist, rollback and return errors
-        if validation_errors:
-            db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "message": "Validation errors found",
-                    "errors": validation_errors
-                }
-            )
         
         # If QC failures and blocking is enabled, rollback
         if qc_failures and fail_qc_blocks_batch:
@@ -678,26 +740,20 @@ def update_result(
     """
     Update a result.
     Requires result:update permission. Changing entered_by also requires result:review.
+    Changing a result on a reviewed test requires result:review and clears the review.
     """
-    result = db.query(Result).filter(
-        Result.id == result_id,
-        Result.active == True
-    ).first()
-    
-    if not result:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Result not found"
-        )
+    guard = ResultReviewGuard(db, current_user)
+    result, test = _lock_result_for_write(db, guard, result_id)
     
     # Validate client access: non-System/Admin users can only update results for their own client's projects
-    validate_client_access(current_user, result.test.sample.project.client_id)
+    validate_client_access(current_user, test.sample.project.client_id)
+    guard.authorize(test, replacing=True)
     
     update_data = explicit_updates(result_data, result)
     if (
         'entered_by' in update_data
         and update_data['entered_by'] != result.entered_by
-        and "result:review" not in get_user_permissions(current_user, db)
+        and "result:review" not in guard.permissions()
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -718,6 +774,9 @@ def update_result(
                 detail=str(e)
             )
     
+    if update_data:
+        guard.reopen(test)
+
     # Update fields
     for field, value in update_data.items():
         setattr(result, field, value)
@@ -739,26 +798,21 @@ def delete_result(
 ):
     """
     Soft delete a result (set active=False).
-    Requires result:delete permission.
+    Requires result:delete permission. Deleting a result on a reviewed test
+    also requires result:review and clears the review.
     """
-    result = db.query(Result).filter(
-        Result.id == result_id,
-        Result.active == True
-    ).first()
-    
-    if not result:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Result not found"
-        )
+    guard = ResultReviewGuard(db, current_user)
+    result, test = _lock_result_for_write(db, guard, result_id)
     
     # Check access control
     if current_user.role.name != "Administrator":
-        if current_user.client_id and result.test.sample.project.client_id != current_user.client_id:
+        if current_user.client_id and test.sample.project.client_id != current_user.client_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied: insufficient project permissions"
             )
+    guard.authorize(test, replacing=False)
+    guard.reopen(test)
     
     # Soft delete
     result.active = False
