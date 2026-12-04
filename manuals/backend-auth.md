@@ -45,6 +45,8 @@ project:manage
 user:manage, role:manage, config:edit
 ```
 
+Migration `0136` adds `test:read` and `project:read`. The **Client** role holds only `sample:read`, `test:read`, `result:read`, `project:read`, and `batch:read`. It has no `test:assign`, `result:review`, or `project:manage`, so a Client cannot create or review tests, or create, change, or delete projects or client projects (**403**).
+
 **Note**: The code references `test:configure` permission in several places (analyses, analytes, test batteries endpoints), but this permission is not currently created in the database. These endpoints use `require_any_permission(["config:edit", "test:configure"])`, which effectively requires `config:edit` since `test:configure` doesn't exist. Consider adding `test:configure` as a separate permission in a future migration if you want to distinguish test configuration from general configuration editing.
 
 ### 5. Database Models

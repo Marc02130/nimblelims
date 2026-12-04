@@ -377,12 +377,15 @@ def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:
     # 0111 seeds instrument_types / maintenance_types / downtime_reasons and
     # their entries. The 0102 frozen counts cannot include lists/list_entries
     # after that, or the round-trip would treat those seed rows as drift.
+    # 0136 seeds test:read / project:read and rewrites Client role grants.
     skip = {
         "schema_tables",
         "schema_columns",
         "schema_privileges",
         "lists",
         "list_entries",
+        "permissions",
+        "role_permissions",
     } | extra | missing
     left = {key: value for key, value in before.items() if key not in skip}
     right = {key: value for key, value in after.items() if key not in skip}

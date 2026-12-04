@@ -179,7 +179,7 @@ function AppRoutes() {
         <Route
           path="/client-projects"
           element={
-            hasPermission('project:manage') ? (
+            hasPermission('project:manage') || hasPermission('project:read') ? (
               <ClientProjects />
             ) : (
               <Navigate to="/dashboard" replace />
@@ -189,7 +189,7 @@ function AppRoutes() {
         <Route
           path="/clients"
           element={
-            hasPermission('project:manage') ? (
+            hasPermission('project:manage') || hasPermission('project:read') ? (
               <ClientsManagement />
             ) : (
               <Navigate to="/dashboard" replace />
@@ -199,7 +199,7 @@ function AppRoutes() {
         <Route
           path="/projects"
           element={
-            hasPermission('project:manage') ? (
+            hasPermission('project:manage') || hasPermission('project:read') ? (
               <ProjectsManagement />
             ) : (
               <Navigate to="/dashboard" replace />

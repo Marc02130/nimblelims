@@ -301,6 +301,7 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onMobileClose, collapsed 
   const hasAdminAccess = hasPermission('config:edit');
   const hasLabMgmtAccess =
     hasPermission('project:manage') ||
+    hasPermission('project:read') ||
     hasPermission('analysis:manage');
   const hasExperimentsAccess = hasPermission('experiment:manage');
   const hasExperimentTemplatesAccess = hasPermission('experiment:manage');
@@ -318,7 +319,7 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onMobileClose, collapsed 
    * - Core Features: all authenticated (Dashboard, Help).
    * - Sample Mgmt: any of sample:create, sample:read, sample:update, test:update, test:assign, batch:manage, result:enter.
    * - Experiments: experiment:manage (section + All Experiments + Experiment Templates sub-items).
-   * - Lab Mgmt: any of project:manage, analysis:manage.
+   * - Lab Mgmt: any of project:manage, project:read, analysis:manage.
    * - Admin: config:edit.
    */
 
