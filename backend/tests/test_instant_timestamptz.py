@@ -378,6 +378,8 @@ def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:
     # their entries. The 0102 frozen counts cannot include lists/list_entries
     # after that, or the round-trip would treat those seed rows as drift.
     # 0136 seeds test:read / project:read and rewrites Client role grants.
+    # 0137 removes the 0083 settings row when no user ever saved it (it has
+    # no client to belong to).
     skip = {
         "schema_tables",
         "schema_columns",
@@ -386,6 +388,7 @@ def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:
         "list_entries",
         "permissions",
         "role_permissions",
+        "configuring_agent_settings",
     } | extra | missing
     left = {key: value for key, value in before.items() if key not in skip}
     right = {key: value for key, value in after.items() if key not in skip}

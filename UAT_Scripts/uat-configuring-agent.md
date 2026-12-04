@@ -5,8 +5,8 @@
 **Spec:** `.docs/internal/specs/configuring-agent/SPEC.md`  
 **Design:** `.docs/internal/design/configuring-agent.md`  
 **Manual:** `manuals/configuring-agent.md`  
-**Migration:** `0083_configuring_agent`  
-**Status:** UAT **passed**. Sections 1, 2, 3, 4, 5, and 6 passed.
+**Migration:** `0083_configuring_agent`, `0137_agent_settings_per_client`  
+**Status:** UAT **passed** for sections 1–6. Section 7 (per-client settings) is not yet run.
 
 ## Fail bars
 
@@ -18,6 +18,7 @@
 6. A run calls the model with no ready lab file. A goal note alone counts as empty input.
 7. Chunks are stored on the uploading user instead of the named configuration, or an applied table, column, relationship, or experiment template is missing from that configuration’s ledger.
 8. The screen is a chat, a prompt box that runs without a proposal, or a SQL box.
+9. A key saved by a user in one client is used for a run, redo, or SOP parse of another client, or one client's save or clear changes another client's settings.
 
 ## Logins
 
@@ -68,3 +69,16 @@ Do not treat a failed documented password as a product failure of this script. R
 1. There is no chat transcript, no prompt playground, and no SQL entry on either page.
 2. The agent does not offer Custom Fields, asked-for, routing, parsers, or ELN process definitions as places it will write.
 **Pass / Fail:** Pass. Main content of both pages has no chat transcript, prompt playground, or SQL entry, and does not offer Custom Fields, asked-for, routing, parsers, or ELN process definitions as write targets. No proposal steps were returned, so this check is the screens, not a model step list.
+
+## 7. Settings belong to one client
+
+Use two users with `config:edit` in different client organizations (for example a Configuration Editor in client A and one in client B; neither is the Administrator). Use a provider key you control for each; do not paste real key values into this script.
+
+1. As B, open Configuring agent settings. The chip says **No key** and no id is shown until B saves.
+2. As A, pick a provider and model and set A's key. As B, reload: B's chip still says **No key**, and B's provider and model are unchanged.
+3. As B, create a configuration, upload a lab file, and start a run. It is refused (**400**, pick a provider and a model) and no model call is made with A's key.
+4. As B, set B's own provider, model, and key, then start the run again. The provider's usage for A's key shows no request; the request is on B's key.
+5. As A, set a different key again. As B, redo one step of B's run: the request is still on B's key.
+6. As B (with `experiment:manage`), upload an SOP for SOP parse. It uses B's key. With B's key cleared and no provider env var set, the upload is refused (**400**) and no job is created.
+7. As A, `GET /api/v1/configuring-agent/configurations/{B's configuration id}` returns **404**.
+**Pass / Fail:** Not yet run.

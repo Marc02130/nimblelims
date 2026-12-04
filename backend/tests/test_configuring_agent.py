@@ -199,6 +199,7 @@ def _accepted_run():
     return SimpleNamespace(
         id=uuid.uuid4(),
         configuration_id=uuid.uuid4(),
+        configuration=SimpleNamespace(client_id=uuid.uuid4()),
         steps=steps,
         status="proposing",
         banner=None,
@@ -225,7 +226,7 @@ def test_apply_rolls_back_every_write(monkeypatch):
 
     monkeypatch.setattr(agent_service, "_run", lambda *_a, **_k: run)
     monkeypatch.setattr(agent_service, "_gate", lambda *_a, **_k: None)
-    monkeypatch.setattr(agent_service, "_key_for_run", lambda _db: (SimpleNamespace(agent_provider="xai", agent_model="m"), "k"))
+    monkeypatch.setattr(agent_service, "_key_for_run", lambda _db, _client_id: (SimpleNamespace(agent_provider="xai", agent_model="m"), "k"))
     monkeypatch.setattr(agent_service, "execute_step", execute_step)
     result, code = agent_service.apply_run(db, SimpleNamespace(id=uuid.uuid4()), run.id)
     assert code == 200
@@ -245,7 +246,7 @@ def test_permission_failure_rolls_back_and_returns_403(monkeypatch):
 
     monkeypatch.setattr(agent_service, "_run", lambda *_a, **_k: run)
     monkeypatch.setattr(agent_service, "_gate", lambda *_a, **_k: None)
-    monkeypatch.setattr(agent_service, "_key_for_run", lambda _db: (SimpleNamespace(agent_provider="xai", agent_model="m"), "k"))
+    monkeypatch.setattr(agent_service, "_key_for_run", lambda _db, _client_id: (SimpleNamespace(agent_provider="xai", agent_model="m"), "k"))
     monkeypatch.setattr(agent_service, "execute_step", execute_step)
     result, code = agent_service.apply_run(db, SimpleNamespace(id=uuid.uuid4()), run.id)
     assert code == 403

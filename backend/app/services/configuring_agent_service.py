@@ -34,7 +34,7 @@ from app.services.configuring_agent_extract import NoTextInFile, UnsupportedFile
 from app.services.configuring_agent_llm import ProviderError, list_models, propose
 from app.services.configuring_agent_allow import PROVIDERS
 from models.configuring_agent import (
-    SETTINGS_ID,
+    SETTINGS_NAME,
     Configuration,
     ConfigurationChunk,
     ConfigurationDocument,
@@ -51,20 +51,36 @@ MAX_FILE_BYTES = 10_485_760
 SETTINGS_DENIED = "You can't change configuring-agent settings."
 
 
-def _settings(db: Session) -> ConfiguringAgentSettings:
-    row = db.query(ConfiguringAgentSettings).filter(ConfiguringAgentSettings.id == SETTINGS_ID).first()
+def _client_settings(db: Session, client_id) -> Optional[ConfiguringAgentSettings]:
+    if client_id is None:
+        return None
+    return (
+        db.query(ConfiguringAgentSettings)
+        .filter(ConfiguringAgentSettings.client_id == client_id)
+        .first()
+    )
+
+
+def _settings(db: Session, user: User) -> ConfiguringAgentSettings:
+    """The caller's client's settings row, created on first save."""
+    row = _client_settings(db, user.client_id)
     if row is None:
-        row = ConfiguringAgentSettings(id=SETTINGS_ID, name="Configuring agent")
+        row = ConfiguringAgentSettings(
+            id=uuid.uuid4(),
+            client_id=user.client_id,
+            name=SETTINGS_NAME,
+            created_by=user.id,
+        )
         db.add(row)
         db.flush()
     return row
 
 
-def _settings_read(db: Session) -> ConfiguringAgentSettings:
-    """Read-only settings lookup. Never adds or flushes a row (G8: no writes
-    before or on a missing-key error)."""
-    row = db.query(ConfiguringAgentSettings).filter(ConfiguringAgentSettings.id == SETTINGS_ID).first()
-    return row if row is not None else ConfiguringAgentSettings(id=SETTINGS_ID, name="Configuring agent")
+def _settings_read(db: Session, client_id) -> ConfiguringAgentSettings:
+    """Read-only lookup of one client's settings. Never adds or flushes a row
+    (G8: no writes before or on a missing-key error)."""
+    row = _client_settings(db, client_id)
+    return row if row is not None else ConfiguringAgentSettings(client_id=client_id, name=SETTINGS_NAME)
 
 
 def settings_payload(row: ConfiguringAgentSettings) -> dict[str, Any]:
@@ -80,7 +96,7 @@ def settings_payload(row: ConfiguringAgentSettings) -> dict[str, Any]:
 def save_provider_and_model(db: Session, user: User, provider: str, model: Optional[str]) -> ConfiguringAgentSettings:
     if provider not in PROVIDERS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Provider must be one of openai, xai, or anthropic.")
-    row = _settings(db)
+    row = _settings(db, user)
     if row.agent_provider != provider:
         # The stored key belonged to the previous provider. Never reuse it.
         row.agent_provider = provider
@@ -95,7 +111,7 @@ def save_provider_and_model(db: Session, user: User, provider: str, model: Optio
 
 
 def set_key(db: Session, user: User, api_key: str) -> ConfiguringAgentSettings:
-    row = _settings(db)
+    row = _settings(db, user)
     if not row.agent_provider:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick a provider before setting a key.")
     secret = (api_key or "").strip()
@@ -109,7 +125,7 @@ def set_key(db: Session, user: User, api_key: str) -> ConfiguringAgentSettings:
 
 
 def clear_key(db: Session, user: User) -> ConfiguringAgentSettings:
-    row = _settings(db)
+    row = _settings(db, user)
     clear_stored_key(row)
     row.modified_by = user.id
     db.commit()
@@ -125,8 +141,8 @@ def provider_key(row: ConfiguringAgentSettings, provider: str) -> str:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
 
-def models_for(db: Session, provider: str) -> list[dict[str, str]]:
-    row = _settings_read(db)
+def models_for(db: Session, user: User, provider: str) -> list[dict[str, str]]:
+    row = _settings_read(db, user.client_id)
     key = provider_key(row, provider)
     release_db_for_model_call(db)
     try:
@@ -323,8 +339,10 @@ def _excerpt(db: Session, configuration_id, text: str) -> list[str]:
     return excerpts
 
 
-def _key_for_run(db: Session) -> tuple[ConfiguringAgentSettings, str]:
-    row = _settings_read(db)
+def _key_for_run(db: Session, client_id) -> tuple[ConfiguringAgentSettings, str]:
+    """Settings and key of the client that owns the configuration whose files are
+    sent. Another client's settings are never read here."""
+    row = _settings_read(db, client_id)
     if not row.agent_provider or not row.agent_model:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -521,7 +539,7 @@ def begin_run(db: Session, user: User, configuration_id, goal_note: Optional[str
             status.HTTP_400_BAD_REQUEST,
             "Add a lab file before starting a run. Empty input does not call the model.",
         )
-    settings, key = _key_for_run(db)
+    settings, key = _key_for_run(db, configuration.client_id)
     excerpts = _excerpt(db, configuration.id, goal_note or configuration.name)
     catalog = _catalog_for_prompt(db, user)
     prior = _prior_text(_prior_calls(db, configuration.id))
@@ -951,7 +969,7 @@ def redo_step(db: Session, user: User, run_id, step_id, feedback: str) -> Config
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Feedback is required to redo a step.")
     run = _run(db, user, run_id)
     step = _step(run, step_id)
-    settings, key = _key_for_run(db)
+    settings, key = _key_for_run(db, run.configuration.client_id)
     provider, model = settings.agent_provider, settings.agent_model
     excerpts = _excerpt(db, run.configuration_id, note)
     catalog = _catalog_for_prompt(db, user)
@@ -1102,7 +1120,7 @@ def apply_run(
     included = [step for step in run.steps if _is_included(step)]
     _gate(db, user, run, included, second_confirm)
 
-    settings, _key = _key_for_run(db)
+    settings, _key = _key_for_run(db, run.configuration.client_id)
     provider = run.agent_provider or settings.agent_provider
     model = run.agent_model or settings.agent_model
     run_id_value = run.id

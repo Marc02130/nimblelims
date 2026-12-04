@@ -116,6 +116,7 @@ def test_parse_without_a_user_fails_closed(rls):
 
 def test_router_passes_the_request_user_and_client(client, db_session, test_admin_user, monkeypatch):
     seen = {}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder-key")
     monkeypatch.setattr(SOPParseService, "run_extraction_background",
                         staticmethod(lambda **kw: seen.update(kw)))
     token = client.post("/auth/login", json={"username": "admin", "password": "adminpassword"}).json()["access_token"]
