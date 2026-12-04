@@ -43,7 +43,7 @@ def upgrade() -> None:
         )
     
     # Client is read-only. Never substitute a write permission for a missing
-    # read permission; 0125 creates test:read / project:read and grants them.
+    # read permission; 0136 creates test:read / project:read and grants them.
     permissions_to_assign = [
         'sample:read',
         'test:read',
