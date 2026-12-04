@@ -26,17 +26,23 @@ import csv
 import io
 import logging
 import uuid
-from typing import List, Optional, Tuple
+from contextlib import contextmanager
+from typing import Iterator, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.csv_cells import numeric_cell, text_cell
-from app.core.db_errors import LOCK_NOT_AVAILABLE, QUERY_CANCELED, pgcode
+from app.core.db_errors import (
+    LOCK_NOT_AVAILABLE,
+    QUERY_CANCELED,
+    constraint_name,
+    pgcode,
+)
 from app.repositories.flexible_experiment_repository import (
     LimsRunDataRepository,
     LimsRunRepository,
@@ -64,6 +70,9 @@ from models.flexible_experiment import (
     LIFECYCLE_TRANSITIONS,
 )
 from models.user import User
+
+# Raised by trigger lims_runs_refuse_duplicate_name (migration 0135).
+RUN_NAME_CONSTRAINT = "uq_lims_runs_client_name"
 
 
 class LimsRunService:
@@ -96,15 +105,51 @@ class LimsRunService:
                 self.db.refresh(obj)
         self.db.commit()
 
+    # ---------- Run names ----------
+
+    @staticmethod
+    def _name_exists_error(name: str) -> HTTPException:
+        return HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"LIMS run '{name}' already exists",
+        )
+
+    def _name_taken(
+        self,
+        name: str,
+        created_by: Optional[uuid.UUID],
+        exclude_id: Optional[uuid.UUID] = None,
+    ) -> bool:
+        """True when a run created in the same client as `created_by` has `name`.
+
+        Run names are unique per creator's client, the lims_runs_access
+        boundary. Another client's run never counts, so this never reports a
+        run the caller cannot read.
+        """
+        client_id = self.run_repo.client_of_user(created_by)
+        if client_id is None:
+            return False
+        return (
+            self.run_repo.get_by_name_for_client(name, client_id, exclude_id=exclude_id)
+            is not None
+        )
+
+    @contextmanager
+    def _refuse_duplicate_name(self, name: str) -> Iterator[None]:
+        """A same-client name written concurrently is the same 400, not a 409."""
+        try:
+            yield
+        except IntegrityError as exc:
+            if constraint_name(exc) != RUN_NAME_CONSTRAINT:
+                raise
+            self.db.rollback()
+            raise self._name_exists_error(name) from exc
+
     # ---------- CRUD ----------
 
     def create_run(self, data: LimsRunCreate) -> LimsRun:
-        # Global unique name (aligned with other first-class entities)
-        if self.run_repo.get_by_name(data.name):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"LIMS run '{data.name}' already exists",
-            )
+        if self._name_taken(data.name, self._user_id()):
+            raise self._name_exists_error(data.name)
         if not data.analysis_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -134,7 +179,8 @@ class LimsRunService:
             created_by=self._user_id(),
             analysis_id=data.analysis_id,
         )
-        self._commit_refresh(run)
+        with self._refuse_duplicate_name(data.name):
+            self._commit_refresh(run)
         return run
 
     def _require_active_template(self, template) -> None:
@@ -177,20 +223,17 @@ class LimsRunService:
             )
         kwargs: dict = {"modified_by": self._user_id()}
         if data.name is not None:
-            other = self.run_repo.get_by_name(data.name)
-            if other and other.id != run_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"LIMS run '{data.name}' already exists",
-                )
+            if self._name_taken(data.name, run.created_by, exclude_id=run.id):
+                raise self._name_exists_error(data.name)
             kwargs["name"] = data.name
         if data.description is not None:
             kwargs["description"] = data.description
         if data.analysis_id is not None:
             self._require_analysis(data.analysis_id)
             kwargs["analysis_id"] = data.analysis_id
-        self.run_repo.update_fields(run, **kwargs)
-        self._commit_refresh(run)
+        with self._refuse_duplicate_name(data.name or run.name):
+            self.run_repo.update_fields(run, **kwargs)
+            self._commit_refresh(run)
         return run
 
     def get_run(self, run_id: uuid.UUID) -> LimsRun:
@@ -956,24 +999,24 @@ class LimsRunService:
         created.replaces_run_id = run.id
         created.cohort = {"sample_ids": sample_ids}
         created.modified_by = self._user_id()
-        self._commit_refresh(created)
+        with self._refuse_duplicate_name(rerun_name):
+            self._commit_refresh(created)
         return created
 
     def _unique_run_name(self, base: str) -> str:
+        """First free name for a run this caller creates, in the caller's client."""
+        creator = self._user_id()
         candidate = base[:255]
-        if not self.run_repo.get_by_name(candidate):
+        if not self._name_taken(candidate, creator):
             return candidate
         n = 2
         while n < 1000:
             suffix = f" {n}"
             candidate = f"{base[: 255 - len(suffix)]}{suffix}"
-            if not self.run_repo.get_by_name(candidate):
+            if not self._name_taken(candidate, creator):
                 return candidate
             n += 1
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"LIMS run '{base}' already exists",
-        )
+        raise self._name_exists_error(base)
 
     def _assert_no_replace_cycle(self, run: LimsRun) -> None:
         seen = {run.id}

@@ -89,13 +89,13 @@ def step(client: TestClient, auth_headers, process):
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestRunNameRegression:
-    """Global unique LIMS run names (aligned with experiments/templates)."""
+    """LIMS run names are unique per client, not across clients."""
 
-    def test_create_run_cross_client_same_name_rejected(
+    def test_create_run_cross_client_same_name_allowed(
         self, client: TestClient, auth_headers, experiment_template, db_session, run_analysis_id
     ):
         """
-        Run names are globally unique. A second client cannot reuse an existing run name.
+        A second client may reuse another client's run name. The same client may not.
         """
         from app.core.security import get_password_hash
         from models.user import User, Role
@@ -169,7 +169,7 @@ class TestRunNameRegression:
         )
         assert r1.status_code == 201, r1.text
 
-        # Client 2 reuses shared_name — must fail (global unique)
+        # Client 2 reuses shared_name — allowed (names are scoped per client)
         r2_run = client.post(
             "/v1/lims-runs",
             json={
@@ -179,9 +179,23 @@ class TestRunNameRegression:
             },
             headers=headers2,
         )
-        assert r2_run.status_code == 400, (
-            f"Expected 400 for global duplicate name, got {r2_run.status_code}: {r2_run.text}"
+        assert r2_run.status_code == 201, (
+            f"Expected 201 for another client's name, got {r2_run.status_code}: {r2_run.text}"
         )
+        assert r2_run.json()["id"] != r1.json()["id"]
+
+        # Client 1 reusing its own name is still refused
+        r1_again = client.post(
+            "/v1/lims-runs",
+            json={
+                "name": shared_name,
+                "experiment_template_id": experiment_template,
+                "analysis_id": run_analysis_id,
+            },
+            headers=auth_headers,
+        )
+        assert r1_again.status_code == 400, r1_again.text
+        assert "already exists" in r1_again.json()["detail"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────

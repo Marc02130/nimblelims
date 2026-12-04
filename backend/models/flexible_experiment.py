@@ -96,8 +96,9 @@ class LimsRun(Base):
     __tablename__ = 'lims_runs'
 
     id = Column(PostgresUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # Global unique name (DB constraint uq_lims_runs_name) — same policy as experiments/templates.
-    name = Column(String(255), nullable=False, unique=True, index=True)
+    # Unique per creator's client (trigger lims_runs_refuse_duplicate_name, 0135),
+    # the same boundary as lims_runs_access. Other clients may reuse a name.
+    name = Column(String(255), nullable=False, index=True)
     description = Column(Text, nullable=True)
     experiment_template_id = Column(
         PostgresUUID(as_uuid=True),

@@ -36,9 +36,6 @@ class LimsRunRepository:
             .first()
         )
 
-    def get_by_name(self, name: str) -> Optional[LimsRun]:
-        return self.db.query(LimsRun).filter(LimsRun.name == name).first()
-
     def list(
         self,
         template_id: Optional[uuid.UUID] = None,
@@ -95,21 +92,42 @@ class LimsRunRepository:
         self.db.flush()
         return run
 
-    def get_by_name_for_client(self, name: str, client_id: uuid.UUID) -> Optional[LimsRun]:
+    def get_by_name_for_client(
+        self,
+        name: str,
+        client_id: uuid.UUID,
+        exclude_id: Optional[uuid.UUID] = None,
+    ) -> Optional[LimsRun]:
         """Return the run with `name` that belongs to the given client.
 
         Multi-tenant boundary: joins through created_by → User.client_id so
         two different orgs can create runs with identical names without collision.
+        The database enforces the same scope (trigger lims_runs_refuse_duplicate_name).
 
         LimsRun.created_by → User.id → User.client_id
         """
+        from sqlalchemy import select
+
         from models.user import User
-        return (
-            self.db.query(LimsRun)
+        stmt = (
+            select(LimsRun)
             .join(User, LimsRun.created_by == User.id)
-            .filter(LimsRun.name == name, User.client_id == client_id)
-            .first()
+            .where(LimsRun.name == name, User.client_id == client_id)
         )
+        if exclude_id is not None:
+            stmt = stmt.where(LimsRun.id != exclude_id)
+        return self.db.execute(stmt.limit(1)).scalars().first()
+
+    def client_of_user(self, user_id: Optional[uuid.UUID]) -> Optional[uuid.UUID]:
+        """The client whose run names a run created by `user_id` shares."""
+        if user_id is None:
+            return None
+        from sqlalchemy import select
+
+        from models.user import User
+        return self.db.execute(
+            select(User.client_id).where(User.id == user_id)
+        ).scalar_one_or_none()
 
     def update_status(
         self,
