@@ -38,7 +38,7 @@ def owner_client_id() -> Column:
     """
     return Column(
         PostgresUUID(as_uuid=True),
-        ForeignKey('clients.id'),
+        ForeignKey('clients.id', ondelete='RESTRICT'),
         nullable=True,
         server_default=FetchedValue(),
     )

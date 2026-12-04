@@ -202,7 +202,12 @@ def upgrade() -> None:
             sa.Column("client_id", postgresql.UUID(as_uuid=True), nullable=True),
         )
         op.create_foreign_key(
-            f"fk_{table}_client_id_clients", table, "clients", ["client_id"], ["id"]
+            f"fk_{table}_client_id_clients",
+            table,
+            "clients",
+            ["client_id"],
+            ["id"],
+            ondelete="RESTRICT",
         )
         # FORCE RLS applies to the migration role too; the bound Administrator
         # sees every row, so every row is stamped. User triggers are off so
