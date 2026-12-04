@@ -1222,6 +1222,8 @@ Unlink a single analyte from an analysis.
 ### GET /analyses/{id}/analyte-rules
 Get all validation rules for analytes in an analysis.
 
+**Requires:** `config:edit`, `test:configure`, or `analysis:manage` permission. Other signed-in users, including Client accounts, receive `403`. Result entry reads limits through `POST /results/validate`.
+
 **Response:**
 ```json
 [

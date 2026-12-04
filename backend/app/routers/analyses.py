@@ -532,11 +532,14 @@ def unlink_analyte_from_analysis(
 @router.get("/{analysis_id}/analyte-rules", response_model=List[AnalyteRuleResponse])
 def get_analysis_analyte_rules(
     analysis_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_any_permission(["config:edit", "test:configure", "analysis:manage"])),
     db: Session = Depends(get_db)
 ):
     """
     Get all analyte rules for an analysis.
+    Requires config:edit, test:configure, or analysis:manage permission.
+    Limits, calculations, and defaults are lab configuration. result:review is
+    not accepted because migration 0013 grants it to the Client role.
     """
     try:
         analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
