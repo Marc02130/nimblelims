@@ -37,10 +37,14 @@
 
 Instant fields (`created_at`, `modified_at`, `started_at`, `completed_at`, `published_at`, `canceled_at`, `last_login`, `last_fit_at`, and the other audit clocks) are `timestamptz`. The API sends them as UTC and the value ends in `Z` or an explicit offset. Screens show them in the browser's local time. Calendar dates (`received_date`, `report_date`, `due_date`, `test_date`, `review_date`, `entry_date`, `date_sampled`, `start_date`, `end_date`) are SQL `date` lab days and are not given a timezone. Responses send them as `YYYY-MM-DD`. When `results.entry_date` is omitted, the column default is `public.current_lab_day()`. A missing, blank, or NULL `lab_settings.timezone` raises `lab timezone not configured: set lab_settings.timezone`. There is no UTC fallback. `/auth/me` reports `timezone_configured`. Non-admin users are blocked until an administrator saves a real IANA zone with `PATCH /v1/lab-settings`. An offset-bearing value is converted to the lab-zone calendar day on input. A naive value, including one that is not midnight, is lab-zone wall time, so the stored day is its date part. `due_date` and `date_sampled` are not future-capped. Batch `start_date` and `end_date` follow the same rule, and a later lab day is allowed for scheduling. Project `start_date` and `due_date` normalize the same way. `used_on` and the reagent lot dates were already SQL `date`. Future-day checks (`received_date`, `report_date`, `test_date`, `review_date`, `entry_date`, temperature bounds, and the other input rules) run on create and update bodies only. Response models do not re-run them, so a stored date that is "future" after a lab-zone change still returns **200** from `GET /samples`, `GET /tests`, `GET /results`, and the matching detail routes.
 
+## Request body size
+
+The API process refuses any request body over 10 MiB (10,485,760 bytes) with **413**, the same cap as `client_max_body_size 10m` on the frontend proxy. This also applies on the directly published backend port. A `Content-Length` over the cap is refused before any of the body is read. A chunked body is refused as soon as it passes the cap. The detail code is `upload_too_large` for `multipart/*` bodies and `request_too_large` for everything else, with `max_bytes` set to the cap.
+
 ## Authentication
 
 ### POST /auth/login
-Login and receive JWT token.
+Login and receive JWT token. `username` is at most 255 characters and `password` at most 256. A longer value gets **422** and the password is not checked.
 
 **Request:**
 ```json

@@ -9,8 +9,9 @@ from datetime import datetime
 
 class LoginRequest(BaseModel):
     """Request schema for user login"""
-    username: str
-    password: str
+    # users.username is String(255); 256 matches PasswordResetConfirmRequest.
+    username: str = Field(..., max_length=255)
+    password: str = Field(..., max_length=256)
 
 
 class LoginResponse(BaseModel):
@@ -27,8 +28,8 @@ class LoginResponse(BaseModel):
 
 class ChangePasswordRequest(BaseModel):
     """Request schema for changing password (Q7)"""
-    current_password: str
-    new_password: str = Field(..., min_length=1)
+    current_password: str = Field(..., max_length=256)
+    new_password: str = Field(..., min_length=1, max_length=256)
 
 
 class ChangePasswordResponse(BaseModel):
