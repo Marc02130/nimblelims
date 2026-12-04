@@ -1,7 +1,7 @@
 """Scope record names to the boundary row-level security already enforces.
 
-Revision ID: 0135_client_scoped_names
-Revises: 0134_routing_read_policies
+Revision ID: 0138_client_scoped_names
+Revises: 0137_agent_settings_per_client
 
 ``name`` was unique for the whole database on experiment templates,
 experiments, LIMS runs, ELN processes, client projects, projects, samples,
@@ -41,8 +41,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0135_client_scoped_names"
-down_revision = "0134_routing_read_policies"
+revision = "0138_client_scoped_names"
+down_revision = "0137_agent_settings_per_client"
 branch_labels = None
 depends_on = None
 

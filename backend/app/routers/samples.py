@@ -1307,8 +1307,9 @@ def update_sample(
     
     sample.modified_by = current_user.id
     sample.modified_at = datetime.now(timezone.utc)
-    
-    db.commit()
+
+    # A name already on another sample in this project is 409, not a 500.
+    commit_or_409(db, SAMPLE_UNIQUE)
     db.refresh(sample)
 
     from app.services.ui_schema_service import UiSchemaService

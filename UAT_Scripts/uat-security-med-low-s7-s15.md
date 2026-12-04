@@ -294,7 +294,7 @@ Setup: as `admin`, create a Lab Technician user in PharmaTest CRO (`client-cro-0
 
 ### TC-S11-006 — Another client's names are neither revealed nor reserved (Required)
 
-**Maps to:** migration `0135_client_scoped_names`
+**Maps to:** migration `0138_client_scoped_names`
 
 Setup: as `admin`, create a Lab Manager user in PharmaTest CRO (`client-cro-002`), and a PharmaTest project with that user in `project_users`. `carol-manager` is a NovaBio Lab Manager; give her a NovaBio project in `project_users` too. Pick a fresh label such as `UAT-NAME-<date>`. Sign in as the PharmaTest manager and, using that label as the name, create an experiment template, an experiment, a LIMS run (any active analysis), an ELN process, a client project for PharmaTest, and a sample accessioned on the PharmaTest project with one assigned test. Note each id.
 

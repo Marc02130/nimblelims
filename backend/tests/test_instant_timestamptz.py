@@ -335,7 +335,7 @@ def _typed(conn, data_type: str) -> set[str]:
 
 
 def _indexes_after_later_migrations(before: list[str]) -> set[str]:
-    """0133 and 0135 replace lab-wide client_sample_id and name indexes with per-project ones."""
+    """0133 and 0138 replace lab-wide client_sample_id and name indexes with per-project ones."""
     after = set(before) - {
         "idx_samples_client_sample_id",
         "samples_name_key",

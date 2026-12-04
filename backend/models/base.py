@@ -33,7 +33,7 @@ def owner_client_id() -> Column:
     """Client that owns the row.
 
     The database stamps it from ``created_by`` on insert and keeps it on every
-    update (trigger ``stamp_owner_client_id``, migration 0135). Row-level
+    update (trigger ``stamp_owner_client_id``, migration 0138). Row-level
     security and the name index both use it. Never write it from the API.
     """
     return Column(
