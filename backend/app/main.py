@@ -70,6 +70,12 @@ class LoggingMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(LoggingMiddleware)
 
+# Body size cap. Added after LoggingMiddleware so it runs outside every
+# layer that reads the body; CORS stays outside it so a 413 keeps CORS headers.
+from app.core.request_limits import RequestBodyLimitMiddleware
+
+app.add_middleware(RequestBodyLimitMiddleware)
+
 # CORS middleware (credentials required for P4 cookie AuthN)
 from app.core.config import CORS_ORIGINS
 
