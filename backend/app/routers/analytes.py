@@ -28,6 +28,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# Instrument / contract-lab synonyms are internal method mapping, not client data.
+ALIAS_READ_PERMISSIONS = ["config:edit", "test:configure", "analysis:manage", "result:enter"]
+
+
+def _can_read_aliases(user_permissions: List[str]) -> bool:
+    return any(perm in user_permissions for perm in ALIAS_READ_PERMISSIONS)
+
 
 def _alias_strings(analyte: Analyte) -> list:
     try:
@@ -36,7 +43,7 @@ def _alias_strings(analyte: Analyte) -> list:
         return []
 
 
-def _build_analyte_response(analyte: Analyte) -> AnalyteResponse:
+def _build_analyte_response(analyte: Analyte, *, include_aliases: bool) -> AnalyteResponse:
     """Helper to build AnalyteResponse from Analyte model"""
     return AnalyteResponse(
         id=analyte.id,
@@ -51,7 +58,7 @@ def _build_analyte_response(analyte: Analyte) -> AnalyteResponse:
         units_default=analyte.units_default if hasattr(analyte, 'units_default') else None,
         data_type=analyte.data_type if hasattr(analyte, 'data_type') else None,
         custom_attributes=analyte.custom_attributes if hasattr(analyte, 'custom_attributes') and analyte.custom_attributes else {},
-        aliases=_alias_strings(analyte),
+        aliases=_alias_strings(analyte) if include_aliases else [],
     )
 
 
@@ -74,6 +81,7 @@ def get_analytes(
         # Check if user has config:edit permission
         user_permissions = get_user_permissions(current_user, db)
         has_config_edit = "config:edit" in user_permissions
+        include_aliases = _can_read_aliases(user_permissions)
         
         # Base query
         query = db.query(Analyte)
@@ -104,9 +112,10 @@ def get_analytes(
         
         # Apply pagination
         offset = (page - 1) * size
+        if include_aliases:
+            query = query.options(joinedload(Analyte.aliases))
         analytes = (
-            query.options(joinedload(Analyte.aliases))
-            .order_by(Analyte.name)
+            query.order_by(Analyte.name)
             .offset(offset)
             .limit(size)
             .all()
@@ -116,7 +125,10 @@ def get_analytes(
         pages = (total + size - 1) // size if total > 0 else 0
         
         # Build response
-        result = [_build_analyte_response(analyte) for analyte in analytes]
+        result = [
+            _build_analyte_response(analyte, include_aliases=include_aliases)
+            for analyte in analytes
+        ]
         
         return AnalyteListResponse(
             analytes=result,
@@ -144,12 +156,11 @@ def get_analyte(
     Returns 404 if analyte not found.
     """
     try:
-        analyte = (
-            db.query(Analyte)
-            .options(joinedload(Analyte.aliases))
-            .filter(Analyte.id == analyte_id)
-            .first()
-        )
+        include_aliases = _can_read_aliases(get_user_permissions(current_user, db))
+        query = db.query(Analyte)
+        if include_aliases:
+            query = query.options(joinedload(Analyte.aliases))
+        analyte = query.filter(Analyte.id == analyte_id).first()
         
         if not analyte:
             raise HTTPException(
@@ -157,7 +168,7 @@ def get_analyte(
                 detail="Analyte not found"
             )
         
-        return _build_analyte_response(analyte)
+        return _build_analyte_response(analyte, include_aliases=include_aliases)
     except HTTPException:
         raise
     except Exception as e:
@@ -171,16 +182,19 @@ def get_analyte(
 @router.get("/{analyte_id}/aliases", response_model=List[AnalyteAliasRead])
 def list_analyte_aliases(
     analyte_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_any_permission(ALIAS_READ_PERMISSIONS)),
     db: Session = Depends(get_db),
 ):
-    """List maintained instrument/CRO synonyms for an analyte."""
+    """
+    List maintained instrument/CRO synonyms for an analyte.
+    Requires config:edit, test:configure, analysis:manage, or result:enter permission.
+    """
     analyte = db.query(Analyte).filter(Analyte.id == analyte_id).first()
     if not analyte:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analyte not found")
     rows = (
         db.query(AnalyteAlias)
-        .filter(AnalyteAlias.analyte_id == analyte_id)
+        .filter(AnalyteAlias.analyte_id == analyte.id)
         .order_by(AnalyteAlias.alias)
         .all()
     )
@@ -306,7 +320,7 @@ def create_analyte(
         db.commit()
         db.refresh(new_analyte)
         
-        return _build_analyte_response(new_analyte)
+        return _build_analyte_response(new_analyte, include_aliases=True)
     except HTTPException:
         raise
     except Exception as e:
@@ -363,7 +377,7 @@ def update_analyte(
         db.commit()
         db.refresh(analyte)
         
-        return _build_analyte_response(analyte)
+        return _build_analyte_response(analyte, include_aliases=True)
     except HTTPException:
         raise
     except Exception as e:

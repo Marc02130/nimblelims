@@ -2605,4 +2605,6 @@ No non-reportable / `acknowledge_no_analysis` path (product lock 2026-07-19; rem
 
 ### Analyte aliases
 - List/create/delete under `/analytes/{id}/aliases` (admin analyte form also manages aliases).
+- `GET /analytes/{id}/aliases` requires `config:edit`, `test:configure`, `analysis:manage`, or `result:enter` (**403** otherwise). Create/delete require `config:edit`, `test:configure`, or `analysis:manage`.
+- `GET /analytes` and `GET /analytes/{id}` return `aliases: []` unless the caller holds one of the read permissions above. Client portal accounts never receive synonyms.
 
