@@ -22,6 +22,10 @@ from .base import Base, BaseModel
 class Sample(BaseModel):
     __tablename__ = "samples"
 
+    # Unique per project, not lab-wide: RLS hides other clients' samples, and a
+    # lab-wide index would confirm their sample names and let anyone reserve one.
+    name = Column(String(255), nullable=False)
+
     # Sample-specific fields
     due_date = Column(Date)
     received_date = Column(Date)
@@ -141,6 +145,8 @@ class Sample(BaseModel):
             "client_sample_id",
             unique=True,
         ),
+        Index("idx_samples_project_name", "project_id", "name", unique=True),
+        Index("idx_samples_name", "name"),
     )
 
 

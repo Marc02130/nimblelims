@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.core.db_errors import (
+    RECORD_EXISTS,
     commit_or_409,
     constraint_name,
     is_unique_violation,
@@ -37,8 +38,10 @@ from app.core.db_errors import (
 )
 from app.core.lab_time import days_from_today, resolve_lab_timezone
 
+# Sample names are unique per project. samples_access lets a caller write only
+# to projects it can read, so this index never collides with a hidden row.
 SAMPLE_UNIQUE = {
-    "samples_name_key": "A sample with this name already exists. Sample names must be unique.",
+    "idx_samples_project_name": "A sample with this name already exists in this project.",
 }
 
 router = APIRouter()
@@ -866,10 +869,7 @@ def accession_sample(
         if is_unique_violation(exc):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=SAMPLE_UNIQUE.get(
-                    constraint_name(exc) or "",
-                    SAMPLE_UNIQUE["samples_name_key"],
-                ),
+                detail=SAMPLE_UNIQUE.get(constraint_name(exc) or "", RECORD_EXISTS),
             ) from exc
         logger.error(f"Error during sample accession: {str(exc)}", exc_info=True)
         raise HTTPException(
@@ -1087,8 +1087,9 @@ def bulk_accession_samples(
         if unique.client_sample_id:
             client_sample_ids.append(unique.client_sample_id)
     
-    # Check for duplicate sample names
+    # Check for duplicate sample names (unique per project)
     existing_samples = db.query(Sample).filter(
+        Sample.project_id == project_id,
         Sample.name.in_(sample_names),
         Sample.active == True
     ).all()
@@ -1307,7 +1308,7 @@ def update_sample(
     sample.modified_by = current_user.id
     sample.modified_at = datetime.now(timezone.utc)
     
-    db.commit()
+    commit_or_409(db, SAMPLE_UNIQUE)
     db.refresh(sample)
 
     from app.services.ui_schema_service import UiSchemaService
