@@ -38,7 +38,7 @@ It is **not** the primary home for large-scale result data analysis or dose-resp
 
 ### Experiment
 
-- Uses `BaseModel` (has `active` soft-delete, global name uniqueness).
+- Uses `BaseModel` (has `active` soft-delete). The name is unique per owning client (`client_id`, stamped from the creator), so another client's experiment never blocks or reveals a name. Templates, LIMS runs, and ELN processes follow the same rule.
 - Status is **flexible** via FK to `list_entries` (`experiment_status` list).
 - Can exist without a template (ad-hoc).
 - Has `started_at` / `completed_at`.

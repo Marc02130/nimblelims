@@ -99,7 +99,8 @@ class LimsRunService:
     # ---------- CRUD ----------
 
     def create_run(self, data: LimsRunCreate) -> LimsRun:
-        # Global unique name (aligned with other first-class entities)
+        # Unique per owning client (uq_lims_runs_name_client). Row-level security
+        # limits this lookup to runs the caller may read.
         if self.run_repo.get_by_name(data.name):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -581,7 +582,11 @@ class LimsRunService:
             base_name = f"{sample.name}_{analysis.name}"
             name = base_name[:240]
             n = 0
-            while self.db.query(Test.id).filter(Test.name == name).first():
+            while (
+                self.db.query(Test.id)
+                .filter(Test.sample_id == sid, Test.name == name)
+                .first()
+            ):
                 n += 1
                 name = f"{base_name[:220]}_{n}"
             self.db.add(

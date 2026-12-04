@@ -292,6 +292,26 @@ Setup: as `admin`, create a Lab Technician user in PharmaTest CRO (`client-cro-0
 |--------|-------------|--------|------|-------|
 | | | | | |
 
+### TC-S11-006 — Another client's names are neither revealed nor reserved (Required)
+
+**Maps to:** migration `0135_client_scoped_names`
+
+Setup: as `admin`, create a Lab Manager user in PharmaTest CRO (`client-cro-002`), and a PharmaTest project with that user in `project_users`. `carol-manager` is a NovaBio Lab Manager; give her a NovaBio project in `project_users` too. Pick a fresh label such as `UAT-NAME-<date>`. Sign in as the PharmaTest manager and, using that label as the name, create an experiment template, an experiment, a LIMS run (any active analysis), an ELN process, a client project for PharmaTest, and a sample accessioned on the PharmaTest project with one assigned test. Note each id.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `carol-manager`, GET each PharmaTest record by id | **404**, label not in the body |
+| 2 | As `carol-manager`, create the same six records with the same label: client project for NovaBio, sample on her NovaBio project with the same analysis | **201** (sample accession **200**). New ids. The label is not reported as taken |
+| 3 | As `admin`, list each record type filtered to the label | Two rows each (one per client). PharmaTest rows unchanged. Two tests named `<label>_test_<analysis id>`, one per sample |
+| 4 | As `carol-manager`, repeat step 2 for the experiment and the client project | **400** or **409**: her own client already holds the name |
+| 5 | As `carol-manager`, PATCH her NovaBio project name to the PharmaTest project's name | **200**. PharmaTest project unchanged |
+| 6 | As `carol-manager`, POST `/client-projects` with `client_id` = PharmaTest, once with the label and once with an unused name | The same status and body both times. No row created |
+| 7 | As a fresh label, `carol-manager` creates an experiment first, then the PharmaTest manager creates one with that label | Both **201** |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)

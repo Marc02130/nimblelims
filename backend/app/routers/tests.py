@@ -27,7 +27,7 @@ from uuid import UUID
 from app.core.db_errors import commit_or_409
 
 TEST_UNIQUE = {
-    "tests_name_key": "This sample already has that test (same analysis). Use the existing test.",
+    "uq_tests_name_sample": "This sample already has that test (same analysis). Use the existing test.",
 }
 
 router = APIRouter()

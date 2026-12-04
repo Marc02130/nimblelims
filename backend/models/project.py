@@ -1,14 +1,18 @@
-from sqlalchemy import Column, String, Date, DateTime, UUID, ForeignKey, Boolean
+from sqlalchemy import Column, String, Date, DateTime, UUID, ForeignKey, Boolean, Index
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import uuid
-from .base import BaseModel, Base
+from .base import BaseModel, Base, scoped_name
 
 
 class Project(BaseModel):
     __tablename__ = 'projects'
-    
+    __table_args__ = (
+        Index('uq_projects_name_client', 'name', 'client_id', unique=True),
+    )
+
+    name = scoped_name()
     # Project-specific fields
     start_date = Column(Date, nullable=False)
     due_date = Column(Date, nullable=True)  # Project-level turnaround; samples inherit if their due_date is null

@@ -28,6 +28,10 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 |-------|--------|-------|
 | — | None required for P1 | S14 is allowlist code constant |
 | `login_throttle` | Add `source_address`; PK `(username_normalized, source_address)` | `0123_login_throttle_by_source` (after `0122_parser_read_policies`). A lock applies to one caller address, not to the username for everyone. Upgrade and downgrade delete existing counters. Caller address honours `X-Forwarded-For` only from `TRUSTED_PROXIES` |
+| `experiment_templates`, `experiments`, `lims_runs`, `eln_processes` | Add `client_id` (FK `clients`), backfilled from the creator. Trigger `stamp_owner_client_id` sets it from `created_by` on insert and keeps it on every update. `name` unique per `(name, client_id)`, `NULLS NOT DISTINCT` | `0135_client_scoped_names` (after `0134_routing_read_policies`). The global `name` index confirmed and reserved names another client held behind RLS |
+| `client_projects`, `projects` | `name` unique per `(name, client_id)` instead of database-wide | `0135_client_scoped_names` |
+| `samples` | `name` unique per `(name, project_id)` instead of database-wide | `0135_client_scoped_names`. Same boundary as `client_sample_id` (`0133`). Scan resolve refuses a sample name that matches more than one visible sample |
+| `tests` | `name` unique per `(name, sample_id)` instead of database-wide | `0135_client_scoped_names`. Test names are built from the sample name |
 | Various tenant tables | `FORCE ROW LEVEL SECURITY` | S11 |
 | `contents` | ENABLE RLS (+ FORCE) + policy | OQ-S11b Decided |
 
@@ -41,6 +45,7 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 | samples, tests, results, projects, batches, containers, … | FORCE where policies exist | S11 |
 | `has_project_access` | Lab staff → `project_users` only; Client keeps same-client | `0065` / TC-S7-001 |
 | `lims_run_checklists`, `lims_run_checklist_steps` | Replace `has_experiment_access()` with the `lims_runs_access` boundary through the parent run: admin, or experiment access and the run creator's client is the caller's client. `WITH CHECK` repeats `USING` | `0132_run_checklist_client_scope` (after `0131_containers_select_project`). Checklist API loads each checklist and step joined to its run; a hidden run is 404 |
+| `experiment_templates_access`, `experiments_access`, `lims_runs_access`, `eln_processes_access` | Compare the row's stamped `client_id` with the caller's client instead of looking up the creator's current client. `WITH CHECK` repeats `USING` | `0135_client_scoped_names`. The name index and the policy use the same column. A row stays with the client it was created for if its creator later moves to another client |
 
 ### 2.4 Compose / infra (not Alembic)
 
@@ -56,12 +61,15 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 - [ ] S11 FORCE: no data rewrite  
 - [ ] Optional S15 table: empty  
 - [x] **`0067`:** idempotent insert of sample **`XYZ-BA-0001`** (status **Available for Testing**, Plasma / Plasma (K2EDTA) when those list entries exist) on project resolved by name `Sponsor XYZ - Bioanalytical Services` or advertised id `proj-cro-sponsor-004`. Optional matching container + contents (same barcode name). No `parent_sample_id`. No aliquot. No users. Does not touch `has_project_access`.
+- [x] **`0135`:** `client_id` on experiment templates, experiments, LIMS runs, and ELN processes is set from each row's creator. User triggers are off during the backfill, so `modified_at` is not rewritten. Rows with no creator keep a NULL `client_id` and stay visible to administrators only, as before.
 
 ## 4. Rollback
 
 FORCE can be reversed with `NO FORCE ROW LEVEL SECURITY` if migrator still owns tables. Prefer forward-only in prod.
 
 `0067` downgrade deletes contents/sample/container named `XYZ-BA-0001` only.
+
+`0135` downgrade restores the database-wide `name` indexes and the `created_by` policies, and drops the stamped `client_id`. It fails if two clients (or projects, or samples) now hold the same name; rename those rows first.
 
 ## 5. Open schema blockers
 

@@ -38,7 +38,7 @@ from app.core.db_errors import (
 from app.core.lab_time import days_from_today, resolve_lab_timezone
 
 SAMPLE_UNIQUE = {
-    "samples_name_key": "A sample with this name already exists. Sample names must be unique.",
+    "uq_samples_name_project": "A sample with this name already exists in this project.",
 }
 
 router = APIRouter()
@@ -868,7 +868,7 @@ def accession_sample(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=SAMPLE_UNIQUE.get(
                     constraint_name(exc) or "",
-                    SAMPLE_UNIQUE["samples_name_key"],
+                    SAMPLE_UNIQUE["uq_samples_name_project"],
                 ),
             ) from exc
         logger.error(f"Error during sample accession: {str(exc)}", exc_info=True)
@@ -1087,8 +1087,9 @@ def bulk_accession_samples(
         if unique.client_sample_id:
             client_sample_ids.append(unique.client_sample_id)
     
-    # Check for duplicate sample names
+    # Check for duplicate sample names (unique per project)
     existing_samples = db.query(Sample).filter(
+        Sample.project_id == project_id,
         Sample.name.in_(sample_names),
         Sample.active == True
     ).all()

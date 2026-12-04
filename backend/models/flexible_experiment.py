@@ -13,12 +13,12 @@ is left intact.
 """
 import uuid
 import enum
-from sqlalchemy import Column, String, Text, DateTime, ForeignKey, Enum as SAEnum, Boolean, Integer, LargeBinary
+from sqlalchemy import Column, String, Text, DateTime, ForeignKey, Enum as SAEnum, Boolean, Index, Integer, LargeBinary
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
-from .base import Base
+from .base import Base, owner_client_id
 
 
 class LimsRunStatus(str, enum.Enum):
@@ -94,10 +94,21 @@ class LimsRun(Base):
     Data import: only allowed when status == 'running'
     """
     __tablename__ = 'lims_runs'
+    __table_args__ = (
+        Index(
+            'uq_lims_runs_name_client',
+            'name',
+            'client_id',
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index('idx_lims_runs_client_id', 'client_id'),
+    )
 
     id = Column(PostgresUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # Global unique name (DB constraint uq_lims_runs_name) — same policy as experiments/templates.
-    name = Column(String(255), nullable=False, unique=True, index=True)
+    # Unique per owning client, like experiments and templates.
+    name = Column(String(255), nullable=False)
+    client_id = owner_client_id()
     description = Column(Text, nullable=True)
     experiment_template_id = Column(
         PostgresUUID(as_uuid=True),
