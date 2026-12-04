@@ -5,6 +5,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, and_
+from sqlalchemy.exc import IntegrityError
+from app.core.db_errors import unique_conflict
 from app.database import get_db
 from models.project import Project
 from models.user import User
@@ -256,8 +258,11 @@ def create_project(
             timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
             project_name = f"{client.name}-{timestamp}"
         
-        # Check for unique name
-        existing_project = db.query(Project).filter(Project.name == project_name).first()
+        # Names are unique per client (uq_projects_name_client)
+        existing_project = db.query(Project).filter(
+            Project.client_id == project_data.client_id,
+            Project.name == project_name,
+        ).first()
         if existing_project:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -317,6 +322,9 @@ def create_project(
         return project_response
     except HTTPException:
         raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise unique_conflict(exc) from exc
     except Exception as e:
         logger.error(f"Error in create_project: {e}", exc_info=True)
         db.rollback()
@@ -353,21 +361,7 @@ def update_project(
             )
         
         updates = explicit_updates(project_data, project, refuse_null={"active"})
-        if "name" in updates and updates["name"] != project.name:
-            existing_project = db.query(Project).filter(Project.name == updates["name"]).first()
-            if existing_project:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Project name already exists"
-                )
-            project.name = updates["name"]
-        
-        if "description" in updates:
-            project.description = updates["description"]
-        
-        if "start_date" in updates:
-            project.start_date = updates["start_date"]
-        
+        target_client_id = project.client_id
         if "client_id" in updates:
             client = db.query(Client).filter(Client.id == updates["client_id"]).first()
             if not client:
@@ -376,9 +370,30 @@ def update_project(
                     detail="Client not found"
                 )
             validate_client_access(current_user, updates["client_id"])
-            project.client_id = updates["client_id"]
+            target_client_id = updates["client_id"]
         else:
             validate_client_access(current_user, project.client_id)
+
+        if "name" in updates and updates["name"] != project.name:
+            # Names are unique per client (uq_projects_name_client)
+            existing_project = db.query(Project).filter(
+                Project.client_id == target_client_id,
+                Project.name == updates["name"],
+                Project.id != project.id,
+            ).first()
+            if existing_project:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Project name already exists"
+                )
+            project.name = updates["name"]
+        project.client_id = target_client_id
+        
+        if "description" in updates:
+            project.description = updates["description"]
+        
+        if "start_date" in updates:
+            project.start_date = updates["start_date"]
         
         if "client_project_id" in updates:
             if updates["client_project_id"] is not None:
@@ -463,6 +478,9 @@ def update_project(
         return project_response
     except HTTPException:
         raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise unique_conflict(exc) from exc
     except Exception as e:
         logger.error(f"Error in update_project: {e}", exc_info=True)
         db.rollback()

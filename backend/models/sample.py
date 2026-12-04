@@ -16,12 +16,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from .base import Base, BaseModel
+from .base import Base, BaseModel, scoped_name
 
 
 class Sample(BaseModel):
     __tablename__ = "samples"
 
+    # Unique per project (uq_samples_name_project), like client_sample_id.
+    name = scoped_name()
     # Sample-specific fields
     due_date = Column(Date)
     received_date = Column(Date)
@@ -141,6 +143,7 @@ class Sample(BaseModel):
             "client_sample_id",
             unique=True,
         ),
+        Index("uq_samples_name_project", "name", "project_id", unique=True),
     )
 
 
