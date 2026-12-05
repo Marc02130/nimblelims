@@ -8,6 +8,12 @@ Reported. Its results are the record the reviewer approved, so:
 - An allowed write to a reviewed test clears the review date and moves the
   sample to Testing Complete in the same transaction.
 
+The review state itself is a lock, so changing it also requires
+``result:review``: setting or clearing a test's review date, moving a reviewed
+test to another sample or any test onto a Reviewed or Reported sample, and
+moving a sample into or out of Reviewed or Reported. Otherwise a caller could
+drop the lock, write results, and put it back.
+
 The test and sample rows are locked with SELECT ... FOR UPDATE and the review
 state is read from those locked rows, so a review that commits concurrently
 cannot slip between the check and the write.
@@ -15,8 +21,8 @@ cannot slip between the check and the write.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-from typing import Dict, Iterable, List, Optional, Set
+from datetime import date, datetime, timezone
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -87,10 +93,65 @@ class ResultReviewGuard:
             )
         return test
 
+    def lock_sample(self, sample_id: uuid.UUID, *, active_only: bool = True) -> Optional[Sample]:
+        """Lock one sample row. Callers check and write through the returned object."""
+        criteria = [Sample.id == sample_id]
+        if active_only:
+            criteria.append(Sample.active == True)  # noqa: E712
+        return (
+            self.db.execute(
+                select(Sample)
+                .where(*criteria)
+                .with_for_update(of=Sample)
+                .execution_options(populate_existing=True)
+            )
+            .scalars()
+            .first()
+        )
+
+    def is_locked_sample_status(self, status_id: Optional[uuid.UUID]) -> bool:
+        return status_id is not None and status_id in self._locked_ids()
+
     def is_reviewed(self, test: Test) -> bool:
         if test.review_date is not None:
             return True
         return test.sample is not None and test.sample.status in self._locked_ids()
+
+    def require_review(self, action: str) -> None:
+        if "result:review" not in self.permissions():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission 'result:review' required to {action}",
+            )
+
+    def authorize_review_date(self, current: Optional[date], requested: Any) -> None:
+        """Refuse a change to a test's review date without ``result:review``.
+
+        Sending the value the test already has is not a change.
+        """
+        if _calendar_day(requested) == _calendar_day(current):
+            return
+        self.require_review("set or clear a test's review date")
+
+    def authorize_sample_status(self, sample: Sample, new_status: Optional[uuid.UUID]) -> None:
+        """Refuse moving a sample into or out of Reviewed or Reported.
+
+        ``sample`` must be the locked row the caller writes through.
+        """
+        if new_status == sample.status:
+            return
+        if self.is_locked_sample_status(sample.status) or self.is_locked_sample_status(new_status):
+            self.require_review("move a sample into or out of Reviewed or Reported")
+
+    def authorize_test_move(self, test: Test, target: Sample) -> None:
+        """Refuse moving a reviewed test, or moving a test onto a locked sample.
+
+        ``test`` and ``target`` must be the locked rows the caller writes through.
+        """
+        if target.id == test.sample_id:
+            return
+        if self.is_reviewed(test) or self.is_locked_sample_status(target.status):
+            self.require_review("move a test into or out of a reviewed sample")
 
     def authorize(self, test: Test, *, replacing: bool) -> None:
         """Refuse the write unless the caller may make it. Writes nothing."""
@@ -152,3 +213,9 @@ class ResultReviewGuard:
                 )
             self._reopened_status_id = found[0]
         return self._reopened_status_id
+
+
+def _calendar_day(value: Any) -> Optional[date]:
+    if isinstance(value, datetime):
+        return value.date()
+    return value

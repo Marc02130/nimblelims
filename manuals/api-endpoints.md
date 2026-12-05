@@ -337,6 +337,8 @@ Partially update a sample (edit mode).
 }
 ```
 
+**Review lock:** Moving a sample into or out of **Reviewed** or **Reported** also requires `result:review`. This applies here and to `PATCH /samples/{id}/status`. A Reviewed or Reported sample locks its tests' results (see `POST /results/batch`), so a caller without `result:review` cannot lift that lock or set it.
+
 **Response:** Updated sample object
 
 **Features:**
@@ -348,7 +350,7 @@ Partially update a sample (edit mode).
 
 **Error Responses:**
 - `404`: Sample not found
-- `403`: Permission denied (no `sample:update` permission) or RLS denies access
+- `403`: Permission denied (no `sample:update` permission), RLS denies access, or a status change into or out of Reviewed or Reported without `result:review`
 - `422`: Validation error (invalid data, custom attributes don't match config)
 
 ## Tests
@@ -424,6 +426,8 @@ Partially update a test (edit mode).
 }
 ```
 
+**Review lock:** Setting or clearing `review_date` requires `result:review`. Sending the date the test already has is not a change. Changing `sample_id` also requires `result:review` when the test is reviewed or the new sample is Reviewed or Reported. The same `review_date` rule applies to `POST /tests` and `PATCH /tests/{id}/status`. `PATCH /tests/{id}/review` is the normal way to approve a test.
+
 **Response:** Updated test object
 
 **Features:**
@@ -434,8 +438,9 @@ Partially update a test (edit mode).
 - RLS enforcement: User must have access to test's sample's project (enforced by RLS policies)
 
 **Error Responses:**
+- `400`: `sample_id` is not an active sample
 - `404`: Test not found
-- `403`: Permission denied (no `test:update` permission) or RLS denies access
+- `403`: Permission denied (no `test:update` permission), RLS denies access, or a review-lock change without `result:review`
 - `422`: Validation error (invalid data, custom attributes don't match config)
 
 ## Containers

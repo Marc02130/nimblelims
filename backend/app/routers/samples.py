@@ -26,6 +26,7 @@ from app.core.rbac import (
 )
 from app.core.security import get_current_user, set_current_user_id
 from app.core.patch_fields import explicit_updates
+from app.services.result_review_guard import ResultReviewGuard
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -1261,13 +1262,14 @@ def update_sample(
     }
     ```
     
+    Moving the sample into or out of Reviewed or Reported also requires
+    result:review.
+
     Returns 404 if sample not found, 403 if user lacks access (RLS enforced).
     All updates are performed in a single atomic transaction.
     """
-    sample = db.query(Sample).filter(
-        Sample.id == sample_id,
-        Sample.active == True
-    ).first()
+    guard = ResultReviewGuard(db, current_user)
+    sample = guard.lock_sample(sample_id)
     
     if not sample:
         raise HTTPException(
@@ -1284,6 +1286,8 @@ def update_sample(
     updates = explicit_updates(
         sample_data, sample, refuse_null={"active"}
     )
+    if "status" in updates:
+        guard.authorize_sample_status(sample, updates["status"])
     if "custom_attributes" in updates:
         if updates["custom_attributes"] is None:
             sample.custom_attributes = None
@@ -1373,11 +1377,10 @@ def update_sample_status(
     """
     Update sample status.
     Implements US-2: Sample Status Management.
+    Moving into or out of Reviewed or Reported also requires result:review.
     """
-    sample = db.query(Sample).filter(
-        Sample.id == sample_id,
-        Sample.active == True
-    ).first()
+    guard = ResultReviewGuard(db, current_user)
+    sample = guard.lock_sample(sample_id)
     
     if not sample:
         raise HTTPException(
@@ -1410,6 +1413,8 @@ def update_sample_status(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid status ID"
         )
+
+    guard.authorize_sample_status(sample, status_id)
     
     # Update status
     sample.status = status_id
