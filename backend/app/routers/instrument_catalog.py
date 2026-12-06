@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.patch_fields import explicit_updates
 from app.core.rbac import require_config_edit
 from app.core.required_reason import CHANGE_REASON_MAX, require_reason
-from app.core.security import get_current_user, get_user_permissions
+from app.core.security import active_role_name, get_current_user, get_user_permissions
 from app.database import get_db
 from app.schemas.instrument_catalog import (
     CroSourceCreate,
@@ -53,7 +53,7 @@ def _has_config_edit(user: User, db: Session) -> bool:
 
 
 def _is_administrator(user: User) -> bool:
-    return getattr(getattr(user, "role", None), "name", None) == "Administrator"
+    return active_role_name(user) == "Administrator"
 
 
 def _refuse_maintenance_tracked_unless_admin(user: User) -> None:

@@ -28,6 +28,10 @@ from uuid import UUID
 router = APIRouter()
 
 
+def _active_users_on_role(db: Session, role_id: UUID) -> int:
+    return db.query(User).filter(User.role_id == role_id, User.active == True).count()
+
+
 # Roles endpoints
 @router.get("", response_model=List[RoleResponse])
 def get_roles(
@@ -98,6 +102,18 @@ def update_role(
     
     updates = explicit_updates(role_data, role, refuse_null={"active"})
     ensure_role_names_within_caller(current_user, [role.name, updates.get("name")])
+    if updates.get("active") is False:
+        # Same rule as delete. The role row is locked above, and user
+        # create/update hold it FOR SHARE, so no assignment can slip in.
+        users_with_role = _active_users_on_role(db, role.id)
+        if users_with_role > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Cannot deactivate role: {users_with_role} user(s) "
+                    "are assigned to this role"
+                ),
+            )
     if "name" in updates and updates["name"] != role.name:
         existing_role = db.query(Role).filter(Role.name == updates["name"]).first()
         if existing_role:
@@ -140,7 +156,7 @@ def delete_role(
     ensure_role_names_within_caller(current_user, [role.name])
     
     # Check if role is assigned to any users
-    users_with_role = db.query(User).filter(User.role_id == role_id, User.active == True).count()
+    users_with_role = _active_users_on_role(db, role.id)
     if users_with_role > 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

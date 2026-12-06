@@ -29,6 +29,7 @@ from app.core.security import (
     get_user_permissions,
     set_current_user_id,
     get_current_user,
+    has_active_role,
     require_csrf_for_cookie_auth,
 )
 from app.core.config import ACCESS_TOKEN_EXPIRE_MINUTES
@@ -114,6 +115,9 @@ def login(
     password_ok = verify_password(login_data.password, user.password_hash)
     if user.active is not True:
         logger.warning("Login refused for inactive user: %s", login_data.username)
+        refuse()
+    if not has_active_role(user):
+        logger.warning("Login refused for user on inactive role: %s", login_data.username)
         refuse()
     if not password_ok:
         logger.warning("Password verification failed for user: %s", login_data.username)
