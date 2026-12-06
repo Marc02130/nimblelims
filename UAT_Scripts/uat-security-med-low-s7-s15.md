@@ -312,6 +312,25 @@ Setup: as `admin`, create a Lab Manager user in PharmaTest CRO (`client-cro-002`
 |--------|-------------|--------|------|-------|
 | | | | | |
 
+### TC-S11-007 — Same-client project names hidden by assignment are not revealed (Required)
+
+**Maps to:** migration `0139_project_names_visible_scope`
+
+Setup: as `admin`, create three NovaBio projects: `UAT-HIDDEN-<date>`, `UAT-A-<date>`, and `UAT-B-<date>`. Put `carol-manager` (NovaBio Lab Manager) in `project_users` for `UAT-A` and `UAT-B` only.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `carol-manager`, GET the `UAT-HIDDEN` project by id and list NovaBio projects | **404**; `UAT-HIDDEN` not in the list |
+| 2 | As `carol-manager`, PATCH `UAT-A` name to `UAT-HIDDEN-<date>` | **200**, saved, same as step 3 |
+| 3 | As `carol-manager`, PATCH `UAT-B` name to an unused label | **200**, saved |
+| 4 | As `admin`, GET the original `UAT-HIDDEN` project | **200**, name and description unchanged |
+| 5 | As `carol-manager`, PATCH `UAT-B` name to `UAT-HIDDEN-<date>` (now her own `UAT-A`'s name) | **400** `Project name already exists`; nothing renamed |
+| 6 | As `admin`, POST `/projects` for NovaBio with the name of an existing NovaBio project | **400** `Project name already exists` |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)
