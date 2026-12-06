@@ -65,11 +65,11 @@ def role_name_rank(name: Optional[str]) -> int:
 
 
 def role_permission_names(db: Session, role_id: UUID) -> Set[str]:
-    """Permission names attached to a role, read the same way as get_user_permissions."""
+    """Active permission names attached to a role, read the same way as get_user_permissions."""
     rows = (
         db.query(Permission.name)
         .join(role_permissions, role_permissions.c.permission_id == Permission.id)
-        .filter(role_permissions.c.role_id == role_id)
+        .filter(role_permissions.c.role_id == role_id, Permission.active == True)  # noqa: E712
         .all()
     )
     return {row[0] for row in rows}

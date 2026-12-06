@@ -343,10 +343,17 @@ def get_current_user(
 
 
 def get_user_permissions(user: User, db: Session) -> List[str]:
-    """Get user permissions from their role"""
-    permissions = db.query(Permission.name).join(
-        Role, Permission.roles
-    ).filter(Role.id == user.role_id).all()
+    """Active permission names on the user's role.
+
+    Deleting or deactivating a permission only clears its active flag and
+    leaves the role link in place, so an inactive row must not authorize.
+    """
+    permissions = (
+        db.query(Permission.name)
+        .join(Role, Permission.roles)
+        .filter(Role.id == user.role_id, Permission.active == True)  # noqa: E712
+        .all()
+    )
 
     return [perm.name for perm in permissions]
 
