@@ -46,6 +46,8 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 | `has_project_access` | Lab staff → `project_users` only; Client keeps same-client | `0065` / TC-S7-001 |
 | `lims_run_checklists`, `lims_run_checklist_steps` | Replace `has_experiment_access()` with the `lims_runs_access` boundary through the parent run: admin, or experiment access and the run creator's client is the caller's client. `WITH CHECK` repeats `USING` | `0132_run_checklist_client_scope` (after `0131_containers_select_project`). Checklist API loads each checklist and step joined to its run; a hidden run is 404 |
 | `experiment_templates_access`, `experiments_access`, `lims_runs_access`, `eln_processes_access` | Compare the row's stamped `client_id` with the caller's client instead of looking up the creator's current client. `WITH CHECK` repeats `USING` | `0138_client_scoped_names`. The name index and the policy use the same column. A row stays with the client it was created for if its creator later moves to another client |
+| `is_admin`, `is_lab_manager_or_admin`, `has_experiment_access`, `has_workflow_template_access`, `has_project_access`, `has_param_def_read`, `has_config_edit`, `has_workflow_execute`, `creator_may_fill_container` | Grant only while the caller's own `roles` row is `active`. Permission helpers count a permission only when it is attached to that active row. `creator_may_fill_container` gives the System-client pass only to an active role | `0139_inactive_role_access` (after `0138_client_scoped_names`). An inactive `Administrator` role was still administrator in every policy. An unknown caller keeps its earlier result (NULL from the name helpers). Signatures, `SECURITY DEFINER`, volatility, `search_path`, and grants are unchanged |
+| `help_entries_access`; `*_config_edit` on the six `configuration*` tables; `configuring_agent_settings_own_client`; `*_access` on `vendors`, `reagents`, `reagent_vendors`, `reagent_lots`, `instruments`, `cro_sources`, `instrument_downtime` | Inline role / `config:edit` lookups add `roles.active = true` on the caller's role row | `0139_inactive_role_access`. `ALTER POLICY` only; command and roles unchanged |
 
 ### 2.4 Compose / infra (not Alembic)
 
@@ -68,6 +70,8 @@ UAT fixture follow-on: **`0067`** inserts one other-client sample so TC-S7-001 c
 FORCE can be reversed with `NO FORCE ROW LEVEL SECURITY` if migrator still owns tables. Prefer forward-only in prod.
 
 `0067` downgrade deletes contents/sample/container named `XYZ-BA-0001` only.
+
+`0139` downgrade restores the 0138 function bodies and policy expressions. No rows change in either direction.
 
 `0135` downgrade restores the database-wide `name` indexes and the `created_by` policies, and drops the stamped `client_id`. It fails if two clients (or projects, or samples) now hold the same name; rename those rows first.
 

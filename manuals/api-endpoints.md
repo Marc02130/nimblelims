@@ -1540,10 +1540,14 @@ Update a role.
 
 **Requires:** `user:manage` or `config:edit` permission. Changing a role whose current or new name is one of the names above requires a caller whose role ranks at least as high; otherwise **403**.
 
+`{"active": false}` is refused with **400** while any active user is still assigned to the role, the same rule as DELETE. Nothing in the request is written. Move or deactivate those users first.
+
+An inactive role grants nothing. Its users cannot sign in (**401**, the same response as a wrong password), sessions issued before it was turned off get **401** on every route, it contributes no permissions, and the database helpers and RLS policies that grant by role name or role permission (`is_admin()` and the rest, migration `0139_inactive_role_access`) treat it as absent. Turning the role back on restores its users' access.
+
 ### DELETE /roles/{id}
 Soft-delete a role.
 
-**Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH.
+**Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH. Refused with **400** while any active user is still assigned.
 
 ### GET /roles/{id}/permissions
 List the active permissions assigned to a role.
