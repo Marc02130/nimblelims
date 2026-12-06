@@ -4,7 +4,7 @@ Projects router for NimbleLIMS
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func, and_
+from sqlalchemy import func, and_, text
 from sqlalchemy.exc import IntegrityError
 from app.core.db_errors import unique_conflict
 from app.database import get_db
@@ -26,6 +26,38 @@ import logging
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _ensure_project_name_free(
+    db: Session,
+    client_id: UUID,
+    name: str,
+    exclude_id: Optional[UUID] = None,
+) -> None:
+    """Refuse a name another project the caller can read already uses at this client.
+
+    There is no unique index on (name, client_id): projects_access hides
+    same-client projects that are not assigned to the caller, and a conflict
+    on one of those would confirm its name. The lookup runs under RLS, so it
+    compares against exactly the rows the caller can read. The advisory lock
+    holds until commit, so concurrent saves of one name at one client are
+    checked one after another.
+    """
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"projects.name:{client_id}:{name}"},
+    )
+    query = db.query(Project.id).filter(
+        Project.client_id == client_id,
+        Project.name == name,
+    )
+    if exclude_id is not None:
+        query = query.filter(Project.id != exclude_id)
+    if query.first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project name already exists"
+        )
 
 
 @router.get("", response_model=ProjectListResponse)
@@ -258,16 +290,7 @@ def create_project(
             timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
             project_name = f"{client.name}-{timestamp}"
         
-        # Names are unique per client (uq_projects_name_client)
-        existing_project = db.query(Project).filter(
-            Project.client_id == project_data.client_id,
-            Project.name == project_name,
-        ).first()
-        if existing_project:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Project name already exists"
-            )
+        _ensure_project_name_free(db, project_data.client_id, project_name)
         
         new_project = Project(
             name=project_name,
@@ -374,19 +397,10 @@ def update_project(
         else:
             validate_client_access(current_user, project.client_id)
 
-        if "name" in updates and updates["name"] != project.name:
-            # Names are unique per client (uq_projects_name_client)
-            existing_project = db.query(Project).filter(
-                Project.client_id == target_client_id,
-                Project.name == updates["name"],
-                Project.id != project.id,
-            ).first()
-            if existing_project:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Project name already exists"
-                )
-            project.name = updates["name"]
+        target_name = updates["name"] if "name" in updates else project.name
+        if target_name != project.name or target_client_id != project.client_id:
+            _ensure_project_name_free(db, target_client_id, target_name, exclude_id=project.id)
+        project.name = target_name
         project.client_id = target_client_id
         
         if "description" in updates:
