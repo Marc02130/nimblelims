@@ -18,12 +18,29 @@ import re
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from models.name_template import NameTemplate
+from models.name_template import MAX_SEQ_PADDING_DIGITS, NameTemplate
 from app.core.lab_time import lab_today
 import uuid
 
 # Max length for sequence_key suffix in sequence name (PostgreSQL identifier safe).
 SEQ_KEY_MAX_LEN = 50
+
+
+class SeqPaddingWidthInvalid(ValueError):
+    """The active template's {SEQ} padding width is above MAX_SEQ_PADDING_DIGITS."""
+
+
+def seq_padding_width(template_obj: Any) -> int:
+    """Read ``seq_padding_digits`` once and return it, refusing a width above the cap.
+
+    Callers must pad with the returned value, never re-read the attribute.
+    """
+    width = template_obj.seq_padding_digits or 1
+    if width > MAX_SEQ_PADDING_DIGITS:
+        raise SeqPaddingWidthInvalid(
+            f"seq_padding_digits {width} exceeds the maximum of {MAX_SEQ_PADDING_DIGITS}"
+        )
+    return max(width, 1)
 
 
 def _sanitize_sequence_key(key: str) -> Optional[str]:
@@ -192,6 +209,7 @@ def generate_name(
     Raises:
         ValueError: If no active template found for entity_type
         RuntimeError: If unable to generate unique name after max_retries
+        SeqPaddingWidthInvalid: If the active template's {SEQ} padding is above the cap
     """
     template_obj = get_active_template(db, entity_type)
     if not template_obj:
@@ -199,6 +217,7 @@ def generate_name(
         return str(uuid.uuid4())
     
     template = template_obj.template
+    seq_padding_digits = seq_padding_width(template_obj) if '{SEQ}' in template else 1
     day = template_calendar(db, reference_date)
 
     # Retry loop for uniqueness
@@ -229,7 +248,6 @@ def generate_name(
         
         # Sequence placeholder: scope by "name without SEQ" so e.g. each project gets its own sequence (01, 02, ...)
         if '{SEQ}' in template:
-            seq_padding_digits = template_obj.seq_padding_digits or 1
             # Compute sequence_key = resolved template with {SEQ} removed (e.g. "UTC2600001-" for {PROJECT}-{SEQ})
             prefix = template
             for ph, val in replacements.items():
