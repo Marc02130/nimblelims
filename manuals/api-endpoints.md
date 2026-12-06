@@ -2415,14 +2415,14 @@ Create a new name template.
 
 **Requires:** `config:edit` permission
 
-**Request:** `{ entity_type, template, description?, active?, seq_padding_digits? }` — `seq_padding_digits` (int, default 1) controls zero-padding for `{SEQ}` (e.g. 3 → 001, 010, 100).
+**Request:** `{ entity_type, template, description?, active?, seq_padding_digits? }` — `seq_padding_digits` (int 1–10, default 1) controls zero-padding for `{SEQ}` (e.g. 3 → 001, 010, 100). A value above 10 is 422.
 
 ### PATCH /admin/name-templates/{template_id}
 Update a name template.
 
 **Requires:** `config:edit` permission
 
-**Request:** `{ entity_type?, template?, description?, active?, seq_padding_digits? }`
+**Request:** `{ entity_type?, template?, description?, active?, seq_padding_digits? }` — `seq_padding_digits` is 1–10; a value above 10 is 422 and the row is unchanged.
 
 ### DELETE /admin/name-templates/{template_id}
 Soft-delete a name template (sets active=false).
@@ -2432,7 +2432,7 @@ Soft-delete a name template (sets active=false).
 ### GET /admin/name-templates/preview
 Preview a generated name without consuming a sequence value.
 
-**Query Parameters:** `entity_type` (required), `client_id?`, `reference_date?` (YYYY-MM-DD). When `reference_date` is omitted, date placeholders use today in the lab timezone. A supplied `reference_date` is used as that calendar day. A saved timezone that is no longer a known IANA name is **503** `lab_timezone_invalid`, the same code as the other lab-date endpoints.
+**Query Parameters:** `entity_type` (required), `client_id?`, `reference_date?` (YYYY-MM-DD). When `reference_date` is omitted, date placeholders use today in the lab timezone. A supplied `reference_date` is used as that calendar day. A saved timezone that is no longer a known IANA name is **503** `lab_timezone_invalid`, the same code as the other lab-date endpoints. An active template whose stored `seq_padding_digits` is above 10 is **409** until the template is updated.
 
 **Response:** `{ preview: string }`
 
