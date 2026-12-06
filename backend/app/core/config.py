@@ -2,12 +2,15 @@
 Application configuration
 """
 import os
+import re
 import sys
 from dotenv import load_dotenv
 
 from app.core.db_url import resolve_db_url
 
 load_dotenv()
+
+_LOCAL_ENVIRONMENTS = frozenset({"development", "dev", "test"})
 
 # Known insecure / placeholder JWT secrets (S3)
 _INSECURE_SECRET_DEFAULTS = frozenset(
@@ -21,6 +24,21 @@ _INSECURE_SECRET_DEFAULTS = frozenset(
     }
 )
 
+# Phrases that mark a value copied from an example file, README, or manual
+# rather than generated. Matched against the lowercased value with runs of
+# whitespace, underscores, and dots folded to "-".
+_PLACEHOLDER_SECRET_MARKERS = (
+    "change-me",
+    "changeme",
+    "change-in-production",
+    "your-secret",
+    "replace-me",
+    "placeholder",
+)
+
+# HS256 needs a key at least as long as its 256-bit output (RFC 7518 3.2).
+MIN_SECRET_KEY_LENGTH = 32
+
 
 def _env_flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "on")
@@ -29,9 +47,22 @@ def _env_flag(name: str) -> bool:
 def insecure_defaults_allowed() -> bool:
     """Local/dev/test may use placeholder secrets only with an explicit flag (Q3)."""
     env = (os.getenv("ENVIRONMENT") or "").strip().lower()
-    if env not in ("development", "dev", "test"):
+    if env not in _LOCAL_ENVIRONMENTS:
         return False
     return _env_flag("ALLOW_INSECURE_DEFAULTS")
+
+
+def _is_placeholder_secret(secret: str) -> bool:
+    folded = re.sub(r"[\s_.]+", "-", secret.strip().lower())
+    if secret in _INSECURE_SECRET_DEFAULTS or folded in _INSECURE_SECRET_DEFAULTS:
+        return True
+    return any(marker in folded for marker in _PLACEHOLDER_SECRET_MARKERS)
+
+
+def _is_deployed_environment() -> bool:
+    """An explicit ENVIRONMENT other than development/dev/test (unset is local)."""
+    env = (os.getenv("ENVIRONMENT") or "").strip().lower()
+    return bool(env) and env not in _LOCAL_ENVIRONMENTS
 
 
 def resolve_secret_key() -> str:
@@ -39,14 +70,16 @@ def resolve_secret_key() -> str:
     Resolve JWT HMAC secret.
 
     Precedence: SECRET_KEY, then JWT_SECRET_KEY (compose historically set the latter).
-    Refuses known defaults unless ENVIRONMENT is development/test AND
-    ALLOW_INSECURE_DEFAULTS=true.
+    Refuses missing, default, and published example values unless ENVIRONMENT
+    is development/test AND ALLOW_INSECURE_DEFAULTS=true. Any explicit
+    ENVIRONMENT other than development/dev/test also requires at least
+    MIN_SECRET_KEY_LENGTH characters.
     """
     raw = os.getenv("SECRET_KEY")
     if raw is None or str(raw).strip() == "":
         raw = os.getenv("JWT_SECRET_KEY")
     secret = (raw or "").strip()
-    if secret in _INSECURE_SECRET_DEFAULTS:
+    if _is_placeholder_secret(secret):
         if insecure_defaults_allowed():
             return secret or "your-secret-key-change-in-production"
         raise RuntimeError(
@@ -54,6 +87,13 @@ def resolve_secret_key() -> str:
             "Set SECRET_KEY (preferred) or JWT_SECRET_KEY to a strong random value. "
             "For local development only, set ENVIRONMENT=development|test and "
             "ALLOW_INSECURE_DEFAULTS=true."
+        )
+    if _is_deployed_environment() and len(secret) < MIN_SECRET_KEY_LENGTH:
+        raise RuntimeError(
+            "Refusing to start with a short JWT secret. "
+            f"Set SECRET_KEY (preferred) or JWT_SECRET_KEY to at least "
+            f"{MIN_SECRET_KEY_LENGTH} random characters, for example the output of "
+            "`openssl rand -hex 32`."
         )
     return secret
 
