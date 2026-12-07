@@ -331,6 +331,26 @@ Setup: as `admin`, create three NovaBio projects: `UAT-HIDDEN-<date>`, `UAT-A-<d
 |--------|-------------|--------|------|-------|
 | | | | | |
 
+### TC-S11-008 — An inactive role grants nothing (Required)
+
+**Maps to:** migration `0140_inactive_role_access`; `PATCH /roles/{id}`, `/auth/login`, every authenticated route
+
+Setup: as `admin`, create a role `UAT Retired <date>` with `sample:read`, and a user on it in NovaBio. Sign in as that user in a second browser and keep the session open. Note the user id and role id.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `admin`, PATCH `/roles/{role_id}` with `{"active": false}` | **400** `Cannot deactivate role: 1 user(s) are assigned to this role`. Role still active |
+| 2 | As `admin`, PATCH `/users/{user_id}` with `{"active": false}`, then repeat step 1 | **200**. The role leaves the role list |
+| 3 | As `admin`, PATCH `/users/{user_id}` with `{"active": true}` | The user is active again, still on the inactive role |
+| 4 | In the second browser, reload, or call `/auth/me` and `/samples` with the old session | **401** on every route (cookie and Bearer) |
+| 5 | Sign in as the user with the right password, then with a wrong one | Both **401** with the same body. No token, no cookie. `last_login` unchanged |
+| 6 | DB: as `app_test_role` with `app.current_user_id` = the user, run `SELECT is_admin(), has_experiment_access(), has_project_access('<project id>')` | All **false** |
+| 7 | As `admin`, PATCH the role `{"active": true}` and sign in as the user again | **200**; the role's permissions are back |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)

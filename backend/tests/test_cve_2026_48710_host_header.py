@@ -59,7 +59,7 @@ _USER = SimpleNamespace(
     id=_USER_ID,
     username="must-change-user",
     role_id=_ROLE_ID,
-    role=SimpleNamespace(name="Lab Technician", id=_ROLE_ID),
+    role=SimpleNamespace(name="Lab Technician", id=_ROLE_ID, active=True),
     client_id=None,
     must_change_password=True,
     password_epoch=0,

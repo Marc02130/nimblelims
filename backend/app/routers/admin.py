@@ -33,15 +33,16 @@ router = APIRouter(prefix="/admin/name-templates", tags=["name-templates"])
 
 def is_administrator(user: User, db: Session) -> bool:
     """Helper function to check if user is an administrator"""
+    role = None
     try:
-        if hasattr(user, 'role') and user.role is not None:
-            return user.role.name == "Administrator"
+        role = getattr(user, 'role', None)
     except (AttributeError, Exception):
         pass
-    
+
     # If role is not loaded, query it
-    role = db.query(Role).filter(Role.id == user.role_id).first()
-    return role.name == "Administrator" if role else False
+    if role is None:
+        role = db.query(Role).filter(Role.id == user.role_id).first()
+    return role is not None and role.active is True and role.name == "Administrator"
 
 
 @router.get("", response_model=NameTemplateListResponse)
