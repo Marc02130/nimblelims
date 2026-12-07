@@ -248,6 +248,23 @@ Review and approve test results, updating test status to "Complete" and sample s
 |----------|------------------|
 | **Sample Status Logic** | - Sample status remains "Testing Complete" until all tests are complete<br>- Sample status updates to "Reviewed" only when all tests have status "Complete" |
 
+### Test Steps - Direct Sample Status Write (Negative Test)
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 6 | **Lab Technician cannot approve through a sample update** | |
+| 6.1 | Log in as Lab Technician (no `result:review`) | Login succeeds |
+| 6.2 | `PATCH /samples/{id}` with `status` = "Reviewed" or "Reported" id from `GET /lists/sample_status/entries` | **403**; sample status, description, and `modified_by` unchanged |
+| 6.3 | `PATCH /samples/{id}/status?status_id=` the same ids | **403**; sample unchanged |
+| 6.4 | `POST /samples/` with `status` = "Reviewed" or "Reported" id | **403**; no sample created |
+| 6.5 | `PATCH /samples/{id}/status` with "Testing Complete" id | **200**; non-approval statuses still work for technicians |
+| 7 | **Reviewer still needs every active test Complete for Reviewed** | |
+| 7.1 | Log in as Lab Manager; sample has one active test not "Complete" | Login succeeds |
+| 7.2 | `PATCH /samples/{id}/status` with "Reviewed" id | **400**; sample unchanged |
+| 7.3 | Same request with "Reported" id | **200**; Reported needs `result:review` but not every test Complete |
+| 8 | **Only sample status entries are accepted** | |
+| 8.1 | `PATCH /samples/{id}/status` with an entry id from another list (e.g. `test_status`) or an inactive sample status entry | **400**; sample unchanged |
+
 ### Pass/Fail Criteria
 
 | Criteria | Pass | Fail |
