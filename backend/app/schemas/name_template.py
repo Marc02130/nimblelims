@@ -6,6 +6,7 @@ from app.schemas._instants import APIModel as BaseModel
 from typing import Optional
 from uuid import UUID
 from datetime import datetime
+from models.name_template import MAX_SEQ_PADDING_DIGITS
 
 
 VALID_PLACEHOLDERS = ['{SEQ}', '{YYYY}', '{YY}', '{MM}', '{DD}', '{YYYYMMDD}', '{CLIENT}', '{CLIABV}', '{BATCH}', '{PROJECT}']
@@ -17,7 +18,12 @@ class NameTemplateBase(BaseModel):
     template: str = Field(..., min_length=1, max_length=500, description="Template string with placeholders")
     description: Optional[str] = Field(None, description="Description of the template")
     active: bool = Field(True, description="Whether the template is active")
-    seq_padding_digits: int = Field(1, ge=1, description="Number of digits for {SEQ} padding (1 = no padding)")
+    seq_padding_digits: int = Field(
+        1,
+        ge=1,
+        le=MAX_SEQ_PADDING_DIGITS,
+        description=f"Number of digits for {{SEQ}} padding (1 = no padding, max {MAX_SEQ_PADDING_DIGITS})",
+    )
 
 
 class NameTemplateCreate(NameTemplateBase):
@@ -56,7 +62,7 @@ class NameTemplateUpdate(BaseModel):
     template: Optional[str] = Field(None, min_length=1, max_length=500)
     description: Optional[str] = None
     active: Optional[bool] = None
-    seq_padding_digits: Optional[int] = Field(None, ge=1)
+    seq_padding_digits: Optional[int] = Field(None, ge=1, le=MAX_SEQ_PADDING_DIGITS)
 
     @validator('entity_type')
     def validate_entity_type(cls, v):
@@ -85,6 +91,8 @@ class NameTemplateUpdate(BaseModel):
 
 class NameTemplateResponse(NameTemplateBase):
     """Schema for name template response"""
+    # Uncapped so a row stored before the write cap can still be listed and fixed.
+    seq_padding_digits: int = Field(1, description="Number of digits for {SEQ} padding")
     id: UUID
     created_at: datetime
     modified_at: datetime

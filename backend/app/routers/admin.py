@@ -19,7 +19,12 @@ from app.core.security import get_current_user
 from app.core.rbac import require_config_edit
 from app.core.patch_fields import explicit_updates
 from app.core.lab_time import LabTimezoneInvalid
-from app.core.name_generation import fill_date_placeholders, template_calendar
+from app.core.name_generation import (
+    SeqPaddingWidthInvalid,
+    fill_date_placeholders,
+    seq_padding_width,
+    template_calendar,
+)
 from uuid import UUID
 from datetime import datetime
 
@@ -205,6 +210,15 @@ def preview_generated_name(
             )
         
         template = template_obj.template
+        padding = 1
+        if '{SEQ}' in template:
+            try:
+                padding = seq_padding_width(template_obj)
+            except SeqPaddingWidthInvalid as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Active template for entity type '{entity_type_lower}' is invalid: {exc}. Update the template.",
+                )
         day = template_calendar(db, ref_date)
 
         # Build replacement dictionary (without consuming sequence)
@@ -226,7 +240,6 @@ def preview_generated_name(
                     seq = 1
             except Exception:
                 seq = 1
-            padding = getattr(template_obj, 'seq_padding_digits', 1) or 1
             replacements['{SEQ}'] = str(seq).zfill(padding)
         
         # Client placeholder (abbreviation or name); {CLIENT} and {CLIABV} are synonyms
