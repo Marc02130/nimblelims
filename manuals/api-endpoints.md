@@ -25,7 +25,7 @@
 
 ### Access Control Flow
 1. User authenticates → `get_current_user()` sets `app.current_user_id` session variable
-2. RLS policies evaluate using `current_user_id()` function
+2. RLS policies evaluate using `current_user_id()` function. It returns NULL when `app.current_user_id` is blank or unset (0134), so a session with no user matches no user-keyed policy
 3. `has_project_access()` checks:
    - If user is Administrator → return TRUE
    - If `user.client_id == System_client_id` → return TRUE (full access)
@@ -37,10 +37,14 @@
 
 Instant fields (`created_at`, `modified_at`, `started_at`, `completed_at`, `published_at`, `canceled_at`, `last_login`, `last_fit_at`, and the other audit clocks) are `timestamptz`. The API sends them as UTC and the value ends in `Z` or an explicit offset. Screens show them in the browser's local time. Calendar dates (`received_date`, `report_date`, `due_date`, `test_date`, `review_date`, `entry_date`, `date_sampled`, `start_date`, `end_date`) are SQL `date` lab days and are not given a timezone. Responses send them as `YYYY-MM-DD`. When `results.entry_date` is omitted, the column default is `public.current_lab_day()`. A missing, blank, or NULL `lab_settings.timezone` raises `lab timezone not configured: set lab_settings.timezone`. There is no UTC fallback. `/auth/me` reports `timezone_configured`. Non-admin users are blocked until an administrator saves a real IANA zone with `PATCH /v1/lab-settings`. An offset-bearing value is converted to the lab-zone calendar day on input. A naive value, including one that is not midnight, is lab-zone wall time, so the stored day is its date part. `due_date` and `date_sampled` are not future-capped. Batch `start_date` and `end_date` follow the same rule, and a later lab day is allowed for scheduling. Project `start_date` and `due_date` normalize the same way. `used_on` and the reagent lot dates were already SQL `date`. Future-day checks (`received_date`, `report_date`, `test_date`, `review_date`, `entry_date`, temperature bounds, and the other input rules) run on create and update bodies only. Response models do not re-run them, so a stored date that is "future" after a lab-zone change still returns **200** from `GET /samples`, `GET /tests`, `GET /results`, and the matching detail routes.
 
+## Request body size
+
+The API process refuses any request body over 10 MiB (10,485,760 bytes) with **413**, the same cap as `client_max_body_size 10m` on the frontend proxy. This also applies on the directly published backend port. A `Content-Length` over the cap is refused before any of the body is read. A chunked body is refused as soon as it passes the cap. The detail code is `upload_too_large` for `multipart/*` bodies and `request_too_large` for everything else, with `max_bytes` set to the cap.
+
 ## Authentication
 
 ### POST /auth/login
-Login and receive JWT token.
+Login and receive JWT token. `username` is at most 255 characters and `password` at most 256. A longer value gets **422** and the password is not checked.
 
 **Request:**
 ```json
@@ -150,6 +154,7 @@ Create a new sample.
 - **`sample_type` required** (sticky); matrix is not part of intake (`samples.matrix` nullable)
 - **`container_type_id` required** — active **1×1** type only (`rows=1` and `columns=1`); plates / multi-well → **400**
 - `samples.name` from name template; each barcode → `containers.name` (409 on collision, full rollback)
+- `client_sample_id` is unique within the project. One already on a sample the caller can see → **409** `client_sample_id already exists`. Any other unique collision, such as a barcode on a container the caller cannot see, → **409** `That record already exists.`, which names no field, value, or index
 - Status → **Available for Testing**; `received_date` set
 - Same container type applied to all vessels on the call
 - CORE creates **zero Tests** and **zero Results**. Omit `analysis_ids` or send `[]`. Non-empty `analysis_ids` → **422** before the receive transaction (refuse, do not ignore, do not mint). Do **not** send `analysis_param_defs` or asked-for on this call. **Requested analysis** is a separate, later call — `POST /v1/asked-for` ([asked-for.md](asked-for.md)) — not a follow-up the receive client is expected to chain; it still creates zero Tests and does not start work.
@@ -221,7 +226,7 @@ Allowed while `requested`. Cancel after `routed` → **422**.
 These are explicit later planning actions, not calls that Receive or asked-for create should chain automatically. Body for batch: `{ "asked_for_ids": ["uuid"] }`. Route finds TAT candidate rows, then keeps those whose first process / first ordered Experiment/LimsRun accepts current type **and** whose chain **contains** a LimsRun for the asked-for analysis (the route may have other analyses). **Tobias-signed Pass on `8cfa2a9`:** zero acceptable rows → **422** and no mint. Two-accept **409** unsigned that SHA. Exactly one snapshots ordered `process_definition[]`, creates a queued work order, sets `routed`, creates no Test. Never silently use `first()`. Write requires `test:assign` plus project access, not `experiment:manage`; Client and inaccessible-project writes return **403**, not 404. Route does not instantiate processes.
 
 ### Routing map / work orders
-- `GET/POST /v1/routing-map` · `PATCH/DELETE /v1/routing-map/{id}` (write: `config:edit`). Rows author inclusive TAT range × ordered `process_definition[]`; the UI must preserve order. No analysis or sample-type create field. Analyses are derived from LIMS Run steps in the chain. **409** on save when overlapping TAT, overlapping first-step allow-lists, **and** overlapping LIMS Run analyses all hold. Extract-first and Qubit-first for the same TAT are legal. Map save **422**s when the type emerging from process *x* is not accepted by process *x+1* (aliquot/pool dest on *x* last Experiment/LIMS Run if set; else last-step accepted types). It does not AND inbound type across later processes or steps.
+- `GET/POST /v1/routing-map` · `PATCH/DELETE /v1/routing-map/{id}` (read: `config:edit` or `experiment:manage`; write: `config:edit`). Client and sample-read-only accounts get **403**. The `routing_map` RLS policy (0134) allows an administrator, a role with experiment access, or `config:edit`. Rows author inclusive TAT range × ordered `process_definition[]`; the UI must preserve order. No analysis or sample-type create field. Analyses are derived from LIMS Run steps in the chain. **409** on save when overlapping TAT, overlapping first-step allow-lists, **and** overlapping LIMS Run analyses all hold. Extract-first and Qubit-first for the same TAT are legal. Map save **422**s when the type emerging from process *x* is not accepted by process *x+1* (aliquot/pool dest on *x* last Experiment/LIMS Run if set; else last-step accepted types). It does not AND inbound type across later processes or steps.
 - `GET/PUT /v1/eln-process-definitions/{id}/steps/{step_id}/accepted-sample-types` (read and write: `experiment:manage`; **404** when `step_id` is not a step of `{id}`). RLS (migration 0124): SELECT for lab roles or `config:edit`, writes for lab roles. SoT for inbound types on experiment **and** LimsRun steps (E-7). `POST /v1/experiments/{id}/start` and `PATCH /v1/lims-runs/{id}/start` type-gate against this list when the instance is a process step (**422** `route_sample_type`). Template `accepted_sample_types` is refused (**422** `accepted_sample_types_not_on_template`). Derive the first process and its first ordered Experiment/LimsRun allowed types on read. Any stored display copy must refresh when process order or first-step acceptance changes.
 - `GET /v1/work-orders` (requires `sample:read`; filters: `status`, `sample_id`) returns `{ items, count }`.
 - `POST /v1/work-orders/{id}/start` (requires `experiment:manage`) instantiates **the first process only** on the first start and returns its `process_id`. **Tobias-signed Pass on `8cfa2a9`:** alice Route+Start was ELISA first LimsRun, 1 step, no Qubit/qPCR Tests. A **later** start instantiates the next pending definition in snapshot order. Route never mints a process-of-processes. Each later process/step start compares current type with the allow-list at that start; empty or incompatible returns **422** `detail.code = "route_sample_type"`. **Later-step type-gate at start was not click-run this SHA — unsigned, not Pass.**
@@ -296,9 +301,9 @@ Bulk accession multiple samples with common fields and unique per-sample data (U
 }
 ```
 
-**Response:** List of created samples
+**Response:** **201** with the list of created samples
 
-**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction.
+**Note:** Creates all samples, containers, contents, and tests atomically in a single transaction. A name, container name, or `client_sample_id` already on a row the caller can see → **400** naming it. Sample `name` and `client_sample_id` are unique within the project. Any other unique collision → **409** `That record already exists.`
 
 ### GET /samples/{id}
 Get a specific sample by ID.
@@ -841,6 +846,8 @@ Enter a single result.
 
 **Note:** `entered_by` is always the authenticated user. An `entered_by` value in the request body is ignored.
 
+**Note:** Adding a result to a reviewed test (see `POST /results/batch`) also requires `result:review` and clears the review.
+
 ### POST /results/batch
 Enter results for multiple tests/samples in a batch atomically (US-28: Batch Results Entry).
 
@@ -868,18 +875,20 @@ Enter results for multiple tests/samples in a batch atomically (US-28: Batch Res
 ```
 
 **Features:**
-- Validates all results against analysis_analytes rules (data type, range, sig figs, required)
+- Validates all results against analysis_analytes rules (data type, range, sig figs, required). An analyte listed twice for the same test is a validation error.
 - Creates/updates results in transaction
 - Updates test statuses to "Complete" when all analytes entered
 - Auto-updates batch status to "Completed" when all tests complete
 - QC validation: Checks QC samples for failures
 - Configurable QC blocking via `FAIL_QC_BLOCKS_BATCH` env var
 
+**Existing and reviewed results:** `result:enter` creates new results only. Replacing an existing active replicate-1 result also requires `result:update`. A test is reviewed when it has a `review_date` or its sample is **Reviewed** or **Reported**. Any write to a reviewed test also requires `result:review`. An allowed write to a reviewed test clears the test's `review_date` and moves a Reviewed or Reported sample to **Testing Complete** in the same transaction, so the test must be reviewed again. `entered_by` is not changed; `modified_by` is the caller. A refusal is `403` and writes nothing from the request.
+
 **Response:** Updated batch with containers
 
 **Error Responses:**
 - `400`: Validation errors (detailed per test/analyte), QC failures (if blocking enabled)
-- `403`: Insufficient permissions
+- `403`: Insufficient permissions, including replacing a result without `result:update` or changing a reviewed test without `result:review`
 - `404`: Batch not found
 
 ### POST /results/validate
@@ -911,12 +920,12 @@ Validate a result before entry.
 ### PATCH /results/{id}
 Update a result.
 
-**Requires:** `result:update` permission. Changing `entered_by` also requires `result:review`; without it the request is refused with `403` and nothing is changed. `modified_by` is set to the caller.
+**Requires:** `result:update` permission. Changing `entered_by` also requires `result:review`; without it the request is refused with `403` and nothing is changed. `modified_by` is set to the caller. Changing a result on a reviewed test (see `POST /results/batch`) also requires `result:review` and clears the review in the same transaction.
 
 ### DELETE /results/{id}
 Soft-delete a result.
 
-**Requires:** `result:delete` permission
+**Requires:** `result:delete` permission. Deleting a result on a reviewed test also requires `result:review` and clears the review.
 
 ## Lists
 
@@ -1220,6 +1229,8 @@ Unlink a single analyte from an analysis.
 
 ### GET /analyses/{id}/analyte-rules
 Get all validation rules for analytes in an analysis.
+
+**Requires:** `config:edit`, `test:configure`, or `analysis:manage` permission. Other signed-in users, including Client accounts, receive `403`. Result entry reads limits through `POST /results/validate`.
 
 **Response:**
 ```json
@@ -1529,10 +1540,14 @@ Update a role.
 
 **Requires:** `user:manage` or `config:edit` permission. Changing a role whose current or new name is one of the names above requires a caller whose role ranks at least as high; otherwise **403**.
 
+`{"active": false}` is refused with **400** while any active user is still assigned to the role, the same rule as DELETE. Nothing in the request is written. Move or deactivate those users first.
+
+An inactive role grants nothing. Its users cannot sign in (**401**, the same response as a wrong password), sessions issued before it was turned off get **401** on every route, it contributes no permissions, and the database helpers and RLS policies that grant by role name or role permission (`is_admin()` and the rest, migration `0140_inactive_role_access`) treat it as absent. Turning the role back on restores its users' access.
+
 ### DELETE /roles/{id}
 Soft-delete a role.
 
-**Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH.
+**Requires:** `user:manage` or `config:edit` permission, with the same name rule as PATCH. Refused with **400** while any active user is still assigned.
 
 ### GET /roles/{id}/permissions
 List the active permissions assigned to a role.
@@ -1542,7 +1557,7 @@ List the active permissions assigned to a role.
 ### PUT /roles/{id}/permissions
 Update permissions for a role.
 
-**Requires:** `user:manage` or `config:edit` permission. Every permission the replacement adds to the role must already be held by the caller; otherwise **403** `Cannot grant permissions you do not hold: ...`. Removing permissions, or keeping ones the role already has, is not restricted.
+**Requires:** `user:manage` or `config:edit` permission. Replacing the permissions of a role whose name is one of the names above requires a caller whose role ranks at least as high, even when the replacement only removes permissions or is empty; otherwise **403** and the role's permissions are unchanged. Every permission the replacement adds to the role must already be held by the caller; otherwise **403** `Cannot grant permissions you do not hold: ...`. Within those rules, removing permissions or keeping ones the role already has is not restricted.
 
 **Request:**
 ```json
@@ -1585,18 +1600,20 @@ Enter results for multiple tests/samples in a batch atomically (US-28: Batch Res
 ```
 
 **Features:**
-- Validates all results against analysis_analytes rules (data type, range, sig figs, required)
+- Validates all results against analysis_analytes rules (data type, range, sig figs, required). An analyte listed twice for the same test is a validation error.
 - Creates/updates results in transaction
 - Updates test statuses to "Complete" when all analytes entered
 - Auto-updates batch status to "Completed" when all tests complete
 - QC validation: Checks QC samples for failures
 - Configurable QC blocking via `FAIL_QC_BLOCKS_BATCH` env var
 
+**Existing and reviewed results:** `result:enter` creates new results only. Replacing an existing active replicate-1 result also requires `result:update`. A test is reviewed when it has a `review_date` or its sample is **Reviewed** or **Reported**. Any write to a reviewed test also requires `result:review`. An allowed write to a reviewed test clears the test's `review_date` and moves a Reviewed or Reported sample to **Testing Complete** in the same transaction, so the test must be reviewed again. `entered_by` is not changed; `modified_by` is the caller. A refusal is `403` and writes nothing from the request.
+
 **Response:** Updated batch with containers
 
 **Error Responses:**
 - `400`: Validation errors (detailed per test/analyte), QC failures (if blocking enabled)
-- `403`: Insufficient permissions
+- `403`: Insufficient permissions, including replacing a result without `result:update` or changing a reviewed test without `result:review`
 - `404`: Batch not found
 
 ### POST /results/validate
@@ -1933,9 +1950,10 @@ Tables (migrations `0047` + `0051`): `eln_process_definitions`, `eln_process_def
 - `GET /eln-process-definitions` — List (`active`, `page`, `size`).
 - `POST /eln-process-definitions` — Create with ordered typed steps (`step_kind`: `eln_experiment` \| `lims_run`).
 - `GET /eln-process-definitions/{id}` — Detail with steps.
-- `PATCH /eln-process-definitions/{id}` — Update name/description/active.
-- `POST /eln-process-definitions/{id}/steps` — Append definition step.
+- `PATCH /eln-process-definitions/{id}` — Update name/description/active. Also requires **`config:edit`** (shared lab catalog, like analyses).
+- `POST /eln-process-definitions/{id}/steps` — Append definition step. Also requires **`config:edit`**.
 - `POST /eln-process-definitions/{id}/instantiate` — Snapshot steps into a process instance (optional `name`, `sample_ids`).
+- RLS (`0135`): lab roles read every definition. Updating or deleting a definition or its steps needs Administrator or `config:edit`. A lab role may insert only a definition it creates, and steps only into a definition it created.
 
 **Process instances**
 - `GET /eln-processes` — List (`active`, `mine`, `page`, `size`). Returns step/sample counts + `process_definition_id`.
@@ -1979,7 +1997,7 @@ Base path: `/api/v1/sop-parse`. Requires **`experiment:manage`**. Used to upload
 
 **Uploads:** `sop_file` may be PDF (text is extracted), DOCX, or plain text; `instrument_file` must be text (CSV). Other binary files get **415**; a file with no extractable text (for example a scanned PDF) gets **422**. Both happen at upload, so no job is created.
 
-**Configuration:** SOP parse uses the same providers and client as the configuring agent (Anthropic, OpenAI, or xAI). If a provider is chosen under Configuring agent settings, it uses only that provider: its stored key or its own env var (never another provider's key; with neither, the job fails with "No key configured for <provider>"), and the stored model or else the default below. With no provider chosen, it uses the first of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY` that is set (override with `SOP_PARSE_PROVIDER` / `SOP_PARSE_MODEL`). Default models when only an env key is set: `claude-opus-4-5-20251101`, `gpt-4.1`, `grok-4`. With no key, the job fails with a message naming the variables. Provider errors are recorded with account ids redacted.
+**Configuration:** SOP parse uses the same providers and client as the configuring agent (Anthropic, OpenAI, or xAI). It reads only the uploader's client's Configuring agent settings, never another client's. The provider, model, and key are resolved when the files are uploaded; with no key, `POST /v1/sop-parse` is **400** and no job is created. If a provider is chosen under that client's Configuring agent settings, it uses only that provider: its stored key or its own env var (never another provider's key; with neither, the upload is refused with "No key configured for <provider>"), and the stored model or else the default below. With no provider chosen, it uses the first of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY` that is set (override with `SOP_PARSE_PROVIDER` / `SOP_PARSE_MODEL`). Default models when only an env key is set: `claude-opus-4-5-20251101`, `gpt-4.1`, `grok-4`. With no key, the upload is refused with a message naming the variables. Provider errors are recorded with account ids redacted.
 
 **RLS:** `sop_parse_jobs` and related experiment-engine tables use client-scoped RLS (see migrations 0041/0042 and `.docs/internal/design/experiment-planning.md`).
 
@@ -2401,14 +2419,14 @@ Create a new name template.
 
 **Requires:** `config:edit` permission
 
-**Request:** `{ entity_type, template, description?, active?, seq_padding_digits? }` — `seq_padding_digits` (int, default 1) controls zero-padding for `{SEQ}` (e.g. 3 → 001, 010, 100).
+**Request:** `{ entity_type, template, description?, active?, seq_padding_digits? }` — `seq_padding_digits` (int 1–10, default 1) controls zero-padding for `{SEQ}` (e.g. 3 → 001, 010, 100). A value above 10 is 422.
 
 ### PATCH /admin/name-templates/{template_id}
 Update a name template.
 
 **Requires:** `config:edit` permission
 
-**Request:** `{ entity_type?, template?, description?, active?, seq_padding_digits? }`
+**Request:** `{ entity_type?, template?, description?, active?, seq_padding_digits? }` — `seq_padding_digits` is 1–10; a value above 10 is 422 and the row is unchanged.
 
 ### DELETE /admin/name-templates/{template_id}
 Soft-delete a name template (sets active=false).
@@ -2418,7 +2436,7 @@ Soft-delete a name template (sets active=false).
 ### GET /admin/name-templates/preview
 Preview a generated name without consuming a sequence value.
 
-**Query Parameters:** `entity_type` (required), `client_id?`, `reference_date?` (YYYY-MM-DD). When `reference_date` is omitted, date placeholders use today in the lab timezone. A supplied `reference_date` is used as that calendar day. A saved timezone that is no longer a known IANA name is **503** `lab_timezone_invalid`, the same code as the other lab-date endpoints.
+**Query Parameters:** `entity_type` (required), `client_id?`, `reference_date?` (YYYY-MM-DD). When `reference_date` is omitted, date placeholders use today in the lab timezone. A supplied `reference_date` is used as that calendar day. A saved timezone that is no longer a known IANA name is **503** `lab_timezone_invalid`, the same code as the other lab-date endpoints. An active template whose stored `seq_padding_digits` is above 10 is **409** until the template is updated.
 
 **Response:** `{ preview: string }`
 
@@ -2532,7 +2550,7 @@ Experiment templates: `config.slots` on an Instruments entry. `instrument_type_i
 
 Gate: `config:edit`. Missing permission: **403** `You can't change configuring-agent settings.`
 
-Settings row name `Configuring agent`, fixed id. Key ciphertext is never returned. `key_set` is a boolean. Changing `provider` clears the stored key and, unless `model` is sent in that same save, the model. `DELETE` of the key clears only the key; `agent_provider` and `agent_model` stay.
+Settings are per client: one row per client organization (`client_id`, unique), named `Configuring agent`. `GET`, `PUT`, and the key routes read and change only the caller's client's row; it is created on the first save, and until then `GET` returns `id: null` and `key_set: false`. Runs, redo, and apply use the settings and key of the configuration's client only. Key ciphertext is never returned. `key_set` is a boolean. Changing `provider` clears the stored key and, unless `model` is sent in that same save, the model. `DELETE` of the key clears only the key; `agent_provider` and `agent_model` stay.
 
 `GET /v1/configuring-agent/models?provider=openai|xai|anthropic` calls that provider only. A missing key fails with "No key configured for <provider>" and names `OPENAI_API_KEY`, `XAI_API_KEY`, or `ANTHROPIC_API_KEY`. No other vendor is tried.
 
@@ -2602,4 +2620,6 @@ No non-reportable / `acknowledge_no_analysis` path (product lock 2026-07-19; rem
 
 ### Analyte aliases
 - List/create/delete under `/analytes/{id}/aliases` (admin analyte form also manages aliases).
+- `GET /analytes/{id}/aliases` requires `config:edit`, `test:configure`, `analysis:manage`, or `result:enter` (**403** otherwise). Create/delete require `config:edit`, `test:configure`, or `analysis:manage`.
+- `GET /analytes` and `GET /analytes/{id}` return `aliases: []` unless the caller holds one of the read permissions above. Client portal accounts never receive synonyms.
 

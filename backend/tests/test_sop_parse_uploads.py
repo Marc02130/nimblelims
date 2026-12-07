@@ -92,7 +92,8 @@ def _post(client, headers, sop: bytes, sop_name: str, inst: bytes = CSV, inst_na
     )
 
 
-def test_pdf_upload_sends_extracted_text_to_the_parse(client, auth_headers):
+def test_pdf_upload_sends_extracted_text_to_the_parse(client, auth_headers, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder-key")
     with patch("app.services.sop_parse_service.SOPParseService.run_extraction_background") as task:
         r = _post(client, auth_headers, _text_pdf(), "sop.pdf")
     assert r.status_code == 202, r.text
@@ -102,7 +103,8 @@ def test_pdf_upload_sends_extracted_text_to_the_parse(client, auth_headers):
     assert task.call_args.kwargs["instrument_text"] == CSV.decode()
 
 
-def test_txt_upload_still_works(client, auth_headers):
+def test_txt_upload_still_works(client, auth_headers, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder-key")
     with patch("app.services.sop_parse_service.SOPParseService.run_extraction_background") as task:
         r = _post(client, auth_headers, SOP_LINE.encode(), "sop.txt")
     assert r.status_code == 202

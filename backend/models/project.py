@@ -1,14 +1,20 @@
-from sqlalchemy import Column, String, Date, DateTime, UUID, ForeignKey, Boolean
+from sqlalchemy import Column, String, Date, DateTime, UUID, ForeignKey, Boolean, Index
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import uuid
-from .base import BaseModel, Base
+from .base import BaseModel, Base, scoped_name
 
 
 class Project(BaseModel):
     __tablename__ = 'projects'
-    
+    __table_args__ = (
+        # Not unique: projects_access hides same-client projects that are not
+        # assigned to the caller. The router checks names among visible rows.
+        Index('idx_projects_name_client', 'name', 'client_id'),
+    )
+
+    name = scoped_name()
     # Project-specific fields
     start_date = Column(Date, nullable=False)
     due_date = Column(Date, nullable=True)  # Project-level turnaround; samples inherit if their due_date is null

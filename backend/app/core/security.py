@@ -113,6 +113,22 @@ def set_user_active(user: User, active: bool) -> None:
     user.active = bool(active)
 
 
+def active_role_name(user: User) -> Optional[str]:
+    """Name of the user's assigned role, or None when that role is inactive.
+
+    Every check that grants access by role name must go through this, so an
+    administrator turning a role off revokes what the name granted.
+    """
+    role = getattr(user, "role", None)
+    if role is None or role.active is not True:
+        return None
+    return role.name
+
+
+def has_active_role(user: User) -> bool:
+    return active_role_name(user) is not None
+
+
 # JWT Bearer optional — cookie AuthN is preferred for SPA (P4 / S10)
 security = HTTPBearer(auto_error=False)
 
@@ -315,6 +331,15 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # The role row loaded with this user is the one every later check reads
+    # (current_user.role), not the role named in the token.
+    if not has_active_role(user):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User role is inactive",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     user_epoch = int(getattr(user, "password_epoch", 0) or 0)
     if token_data.password_epoch != user_epoch:
         raise HTTPException(
@@ -365,10 +390,22 @@ def get_session_jti(
 
 
 def get_user_permissions(user: User, db: Session) -> List[str]:
-    """Get user permissions from their role"""
-    permissions = db.query(Permission.name).join(
-        Role, Permission.roles
-    ).filter(Role.id == user.role_id).all()
+    """Active permission names on the user's active role.
+
+    Deleting or deactivating a permission only clears its active flag and
+    leaves the role link in place, so an inactive row must not authorize.
+    An inactive role grants none.
+    """
+    permissions = (
+        db.query(Permission.name)
+        .join(Role, Permission.roles)
+        .filter(
+            Role.id == user.role_id,
+            Role.active.is_(True),
+            Permission.active == True,  # noqa: E712
+        )
+        .all()
+    )
 
     return [perm.name for perm in permissions]
 

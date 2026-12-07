@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -15,12 +16,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from .base import Base, BaseModel
+from .base import Base, BaseModel, scoped_name
 
 
 class Sample(BaseModel):
     __tablename__ = "samples"
 
+    # Unique per project (uq_samples_name_project), like client_sample_id.
+    name = scoped_name()
     # Sample-specific fields
     due_date = Column(Date)
     received_date = Column(Date)
@@ -47,7 +50,9 @@ class Sample(BaseModel):
     qc_type = Column(
         PostgresUUID(as_uuid=True), ForeignKey("list_entries.id"), nullable=True
     )
-    client_sample_id = Column(String(255), nullable=True, unique=True)
+    # Unique per project, not lab-wide: RLS hides other clients' samples, and a
+    # lab-wide index would confirm their sponsor ids to anyone who guesses one.
+    client_sample_id = Column(String(255), nullable=True)
     # Receipt facts from the manifest (SOP sample receipt). Collection day is
     # date_sampled. These stay on the sample; nothing is deleted.
     volume_ul = Column(Numeric(12, 2), nullable=True)
@@ -132,6 +137,13 @@ class Sample(BaseModel):
             "thaw_count IS NULL OR thaw_count >= 0",
             name="ck_samples_thaw_count_nonneg",
         ),
+        Index(
+            "idx_samples_project_client_sample_id",
+            "project_id",
+            "client_sample_id",
+            unique=True,
+        ),
+        Index("uq_samples_name_project", "name", "project_id", unique=True),
     )
 
 

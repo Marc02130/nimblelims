@@ -9,7 +9,7 @@ NimbleLIMS uses a **unified sidebar navigation** (left drawer) for all authentic
 | **Core Features** | All users | Dashboard, Help |
 | **Sample Mgmt** | Any of: sample:create, sample:read, sample:update, test:update, test:assign, batch:manage, result:enter | Receive, Asked-for, Samples, Tests, Containers, Batches, Results |
 | **Experiments** | experiment:manage | All Experiments (ELN), Work Orders (`/work-orders`), Processes (ELN `/v1/eln-processes`), Experiment Templates, Runs (**LimsRun** `/runs` — not ELN Experiments; not `/v1/processes` checklists) |
-| **Lab Mgmt** | Any of: project:manage, analysis:manage | Projects, Clients, Client Proj, Analyses, Analytes |
+| **Lab Mgmt** | Any of: project:manage, project:read, analysis:manage | Projects, Clients, Client Proj, Analyses, Analytes |
 | **Admin** | config:edit | Overview, Lists, Container Types, Units, Users, Roles, Analyses, Routing map, Dest-type transitions, Analytes, Test Batteries, Schema, Configuring agent, Configuring agent settings, Workflow Templates, Help Management |
 
 The sidebar is a persistent left-side drawer (240px expanded, 56px collapsed on desktop; temporary overlay on mobile). Navigation is permission-based: menu items and routes are shown or hidden by role/permissions.
@@ -61,7 +61,7 @@ The sidebar is a persistent left-side drawer (240px expanded, 56px collapsed on 
 │   Templates  │
 │   Runs       │  LIMS Runs (analysis/instrument) — not ELN Experiments
 ├─────────────┤
-│ ▼ Lab Mgmt  │ ← Accordion (collapsible, requires project:manage | analysis:manage)
+│ ▼ Lab Mgmt  │ ← Accordion (collapsible, requires project:manage | project:read | analysis:manage)
 │   Projects  │
 │   Clients   │
 │   Client    │
@@ -143,7 +143,7 @@ The **Experiments** section is its own top-level accordion, placed immediately a
 **Templates visibility:** The "Experiment Templates" sub-item is shown whenever the user has `experiment:manage` (Administrator, Lab Manager, Lab Technician in default seed roles). It is not restricted to `config:edit`.
 
 #### Lab Mgmt Section (Accordion)
-The Lab Mgmt section uses a Material-UI Accordion component for collapsible submenu functionality. It is only visible to users with `project:manage` or `analysis:manage` permission. **Experiments are not in Lab Mgmt;** they have their own Experiments accordion (see above).
+The Lab Mgmt section uses a Material-UI Accordion component for collapsible submenu functionality. It is only visible to users with `project:manage`, `project:read`, or `analysis:manage` permission. With `project:read` alone (Client role), Projects, Clients, and Client Proj open read-only: no create, edit, or delete. **Experiments are not in Lab Mgmt;** they have their own Experiments accordion (see above).
 
 **Accordion Behavior:**
 - Auto-expands when user navigates to any `/clients`, `/projects`, `/client-projects`, `/analyses`, or `/analytes` route
@@ -157,9 +157,9 @@ The Lab Mgmt section uses a Material-UI Accordion component for collapsible subm
 
 | Menu Item | Route | Icon | Tooltip | Permission | Description |
 |-----------|-------|------|---------|------------|-------------|
-| **Projects** | `/projects` | Folder | Internal Projects | `project:manage` | Core NimbleLIMS projects list/edit interface |
-| **Clients** | `/clients` | People | - | `project:manage` | Client (organization) management (CRUD) |
-| **Client Proj** | `/client-projects` | ViewList | Client Projects | `project:manage` | Client project groupings for tracking multiple projects under client initiatives (US-25) |
+| **Projects** | `/projects` | Folder | Internal Projects | `project:manage` (edit) or `project:read` (view) | Core NimbleLIMS projects list/edit interface |
+| **Clients** | `/clients` | People | - | `project:manage` or `project:read` (view); `config:edit` (CRUD) | Client (organization) management (CRUD) |
+| **Client Proj** | `/client-projects` | ViewList | Client Projects | `project:manage` (edit) or `project:read` (view) | Client project groupings for tracking multiple projects under client initiatives (US-25) |
 | **Analyses** | `/analyses` | Biotech | Analysis Methods | `analysis:manage` | Analyses management with expandable linked analytes grid |
 | **Analytes** | `/analytes` | Science | Measurable Analytes | `analysis:manage` | Analytes management (name, CAS number, data type, units) |
 
@@ -365,7 +365,7 @@ All authenticated routes use the `MainLayout` component, which provides the unif
   - Core feature routes require respective permissions (e.g., `sample:create` for `/receive`, `sample:read` for samples list, `sample:update` for sample/edit/containers)
   - Asked-for Route actions require `test:assign` plus project access; Client and inaccessible-project writes return **403**, not 404. Route does not require `experiment:manage`
   - Experiments routes: `/experiments`, `/experiments/:id`, `/experiments/processes`, `/experiments/templates`, and `/runs` require `experiment:manage`; `/work-orders` route is visible with `sample:read` or `experiment:manage`, while its list API requires `sample:read` and Start requires `experiment:manage`
-  - Lab Mgmt routes: `/clients`, `/projects`, `/client-projects` require `project:manage`; `/analyses`, `/analytes` require `analysis:manage`
+  - Lab Mgmt routes: `/clients`, `/projects`, `/client-projects` require `project:manage` or `project:read` (read-only view); `/analyses`, `/analytes` require `analysis:manage`
   - Edit routes (`/samples/:id`, `/tests/:id`, `/containers/:id`) require `sample:update` or `test:update` permissions respectively
 - **Permission-Based Visibility**: Sidebar items hidden if user lacks required permission
 
@@ -378,7 +378,7 @@ Navigation visibility is controlled by the `hasPermission()` function from `User
 ```typescript
 hasPermission('sample:create') || hasPermission('sample:read') || hasPermission('sample:update') || hasPermission('test:update') || hasPermission('batch:manage') || hasPermission('result:enter')  // Sample Mgmt section (accordion) - visible if user has any sample/test/batch/result permission
 hasPermission('experiment:manage')  // Experiments section (accordion) - All Experiments + Experiment Templates
-hasPermission('project:manage') || hasPermission('analysis:manage')  // Lab Mgmt section (accordion) - Projects, Clients, Client Proj, Analyses, Analytes
+hasPermission('project:manage') || hasPermission('project:read') || hasPermission('analysis:manage')  // Lab Mgmt section (accordion) - Projects, Clients, Client Proj, Analyses, Analytes
 hasPermission('config:edit')    // Admin section (accordion)
 // Help menu: No permission required - always visible to all users
 ```
@@ -390,7 +390,7 @@ hasPermission('config:edit')    // Admin section (accordion)
 | **Administrator** | All items (including Help) | Full access (accordion visible, all items) | Full access (accordion visible; All Experiments + Experiment Templates) | Full access (accordion visible) | Full access (accordion visible, including Help Management) |
 | **Lab Manager** | Dashboard, Help, Sample Mgmt (filtered), Experiments (both sub-items), Lab Mgmt (if project/analysis) | Visible if has any sample/test/batch/result permission | Visible if has `experiment:manage`; sees All Experiments and Experiment Templates | Visible if has `project:manage` or `analysis:manage` | No access (accordion hidden) |
 | **Lab Technician** | Dashboard, Help, Sample Mgmt (filtered), Experiments (both sub-items) | Visible if has any sample/test/batch/result permission | Visible if has `experiment:manage`; sees All Experiments and Experiment Templates | No access (accordion hidden) | No access (accordion hidden) |
-| **Client** | Dashboard, Help, Sample Mgmt (filtered, typically only Samples) | Visible if has any sample/test/batch/result permission | No access (accordion hidden) | No access (accordion hidden) | No access (accordion hidden) |
+| **Client** | Dashboard, Help, Sample Mgmt (filtered, typically only Samples), Lab Mgmt (Projects, Clients, Client Proj read-only) | Visible if has any sample/test/batch/result permission | No access (accordion hidden) | Read-only via `project:read` (no create/edit/delete; API writes **403**) | No access (accordion hidden) |
 
 ### Edge Cases
 
@@ -491,7 +491,7 @@ Navigation relies on `UserContext` for:
 
 ### Accessing Lab Mgmt Section
 
-1. User clicks "Lab Mgmt" accordion header in sidebar (requires `project:manage` or `analysis:manage`)
+1. User clicks "Lab Mgmt" accordion header in sidebar (requires `project:manage`, `project:read`, or `analysis:manage`)
 2. Accordion expands (if collapsed) or remains expanded
 3. User clicks "Int Projects" sub-item
 4. Route changes to `/projects`

@@ -2,11 +2,13 @@
 Batches router for NimbleLims
 """
 import os
-from typing import List, Optional, Set
+from typing import Dict, List, Optional, Set
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload
 from sqlalchemy import and_, or_, text, func
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
+from sqlalchemy.exc import IntegrityError
+from app.core.db_errors import unique_conflict
 from app.database import get_db
 from models.batch import Batch, BatchContainer
 from models.container import Container, Contents, ContainerType
@@ -130,13 +132,11 @@ def get_batches(
     # Calculate pages
     pages = (total + size - 1) // size
     
-    # Load containers for each batch
-    batch_responses = []
-    for batch in batches:
-        batch_containers = db.query(BatchContainer).filter(
-            BatchContainer.batch_id == batch.id
-        ).all()
-        batch_responses.append(build_batch_response(batch, batch_containers))
+    links = readable_links_by_batch(db, [batch.id for batch in batches])
+    batch_responses = [
+        build_batch_response(batch, links.get(batch.id, []))
+        for batch in batches
+    ]
     
     return BatchListResponse(
         batches=batch_responses,
@@ -186,18 +186,37 @@ def _visible_batch_or_http(db: Session, batch_id: UUID) -> Batch:
     return batch
 
 
-def _links_caller_can_see(db: Session, batch_id: UUID) -> List[BatchContainer]:
-    """Junction rows have no policy. Keep only containers this session can read."""
-    links = db.query(BatchContainer).filter(BatchContainer.batch_id == batch_id).all()
-    visible: List[BatchContainer] = []
-    for link in links:
-        container = db.query(Container).filter(
-            Container.id == link.container_id,
+def readable_links_by_batch(
+    db: Session, batch_ids: List[UUID]
+) -> Dict[UUID, List[BatchContainer]]:
+    """Links for these batches whose containers this session can read.
+
+    ``batch_containers`` has no row policy, while a batch is visible when any
+    one of its samples is. Each link is joined to ``containers`` in the same
+    statement, so container row security decides which links come back, and
+    the link carries the container row that statement read.
+    """
+    by_batch: Dict[UUID, List[BatchContainer]] = {}
+    if not batch_ids:
+        return by_batch
+    links = (
+        db.query(BatchContainer)
+        .join(Container, Container.id == BatchContainer.container_id)
+        .options(contains_eager(BatchContainer.container))
+        .filter(
+            BatchContainer.batch_id.in_(batch_ids),
             Container.active == True,
-        ).first()
-        if container is not None:
-            visible.append(link)
-    return visible
+        )
+        .all()
+    )
+    for link in links:
+        by_batch.setdefault(link.batch_id, []).append(link)
+    return by_batch
+
+
+def links_caller_can_see(db: Session, batch_id: UUID) -> List[BatchContainer]:
+    """Junction rows have no policy. Keep only containers this session can read."""
+    return readable_links_by_batch(db, [batch_id]).get(batch_id, [])
 
 
 @router.get("/{batch_id}", response_model=BatchResponse)
@@ -211,7 +230,7 @@ def get_batch(
     """
     del current_user
     batch = _visible_batch_or_http(db, batch_id)
-    return build_batch_response(batch, _links_caller_can_see(db, batch.id))
+    return build_batch_response(batch, links_caller_can_see(db, batch.id))
 
 
 def _active_batch_or_404(db: Session, batch_id: UUID) -> Batch:
@@ -232,7 +251,7 @@ def get_batch_containers(
     del current_user
     batch = _active_batch_or_404(db, batch_id)
 
-    links = _links_caller_can_see(db, batch.id)
+    links = links_caller_can_see(db, batch.id)
     container_ids = [link.container_id for link in links]
     if not container_ids:
         return []
@@ -290,7 +309,7 @@ def get_batch_tests(
     del current_user
     batch = _active_batch_or_404(db, batch_id)
 
-    links = _links_caller_can_see(db, batch.id)
+    links = links_caller_can_see(db, batch.id)
     container_ids = [link.container_id for link in links]
     if not container_ids:
         return []
@@ -961,6 +980,9 @@ def create_batch(
     try:
         db.commit()
         db.refresh(batch)
+    except IntegrityError as e:
+        db.rollback()
+        raise unique_conflict(e) from e
     except Exception as e:
         db.rollback()
         import logging
@@ -975,12 +997,7 @@ def create_batch(
             detail=f"Failed to create batch: {str(e)}"
         )
     
-    # Load containers for response
-    batch_containers = db.query(BatchContainer).filter(
-        BatchContainer.batch_id == batch.id
-    ).all()
-    
-    return build_batch_response(batch, batch_containers)
+    return build_batch_response(batch, links_caller_can_see(db, batch.id))
 
 
 @router.post("/with-containers", response_model=BatchResponse)
@@ -1047,12 +1064,7 @@ def create_batch_with_containers(
     db.commit()
     db.refresh(batch)
     
-    # Load batch containers for response
-    batch_containers = db.query(BatchContainer).filter(
-        BatchContainer.batch_id == batch.id
-    ).all()
-    
-    return build_batch_response(batch, batch_containers)
+    return build_batch_response(batch, links_caller_can_see(db, batch.id))
 
 
 @router.post("/{batch_id}/containers", response_model=BatchContainerResponse)
@@ -1200,12 +1212,7 @@ def update_batch(
     db.commit()
     db.refresh(batch)
     
-    # Load batch containers for response
-    batch_containers = db.query(BatchContainer).filter(
-        BatchContainer.batch_id == batch.id
-    ).all()
-    
-    return build_batch_response(batch, batch_containers)
+    return build_batch_response(batch, links_caller_can_see(db, batch.id))
 
 
 _BATCH_STATUS_LIST = "batch_status"
@@ -1282,12 +1289,7 @@ def update_batch_status(
     db.commit()
     db.refresh(batch)
     
-    # Load batch containers for response
-    batch_containers = db.query(BatchContainer).filter(
-        BatchContainer.batch_id == batch.id
-    ).all()
-    
-    return build_batch_response(batch, batch_containers)
+    return build_batch_response(batch, links_caller_can_see(db, batch.id))
 
 
 @router.delete("/{batch_id}")
@@ -1323,9 +1325,11 @@ def remove_container_from_batch(
     Remove a container from a batch.
     """
     _visible_batch_or_http(db, batch_id)
-    batch_container = db.query(BatchContainer).filter(
+    batch_container = db.query(BatchContainer).join(
+        Container, Container.id == BatchContainer.container_id
+    ).filter(
         BatchContainer.batch_id == batch_id,
-        BatchContainer.container_id == container_id
+        BatchContainer.container_id == container_id,
     ).first()
     
     if not batch_container:

@@ -24,6 +24,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.services.import_sample_link import NOT_ON_RUN, cohort_sample_ids
+from app.services.result_review_guard import ResultReviewGuard
 from models.analysis import Analysis, Analyte, AnalysisAnalyte
 from models.flexible_experiment import LimsRun, LimsRunData
 from models.list import List as ListModel, ListEntry
@@ -447,6 +448,21 @@ class ResultPromotionService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Authenticated user required to promote results",
             )
+        write_test_ids = sorted(
+            {
+                uuid.UUID(item.test_id)
+                for item in plan.items
+                if item.action in ("create", "update") and item.test_id and item.analyte_id
+            }
+        )
+        if write_test_ids:
+            guard = ResultReviewGuard(self.db, self.current_user)
+            locked_tests = guard.lock_tests(Test.id.in_(write_test_ids))
+            for locked_test in locked_tests.values():
+                guard.authorize(locked_test, replacing=False)
+            for locked_test in locked_tests.values():
+                guard.reopen(locked_test)
+
         # entry_date is the lab's calendar day, not the UTC date of utcnow().
         now = current_lab_day()
         pending = 0

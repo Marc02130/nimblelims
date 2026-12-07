@@ -120,7 +120,7 @@ from .ui_schema import (
     UiSchemaDdlLog,
 )
 from .configuring_agent import (
-    SETTINGS_ID,
+    SETTINGS_NAME,
     Configuration,
     ConfigurationChunk,
     ConfigurationDocument,

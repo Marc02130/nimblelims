@@ -147,7 +147,9 @@ def test_instant_columns_round_trip(migrated_engine) -> None:
         with migrated_engine.connect() as conn:
             _assert_counts_after_later_migrations(before_counts, _counts(conn))
             assert _names(conn, _trigger_sql(), "samples") == before_triggers
-            assert _names(conn, _index_sql(), "samples") == before_indexes
+            assert set(_names(conn, _index_sql(), "samples")) == _indexes_after_later_migrations(
+                before_indexes
+            )
             assert _names(conn, _policy_sql(), "samples") == before_policies
             assert _column_default(conn, "users", "created_at") == before_default
             _assert_catalog(conn, instants_are_aware=True)
@@ -332,6 +334,17 @@ def _typed(conn, data_type: str) -> set[str]:
     return {f"{table}.{column}" for table, column in rows}
 
 
+def _indexes_after_later_migrations(before: list[str]) -> set[str]:
+    """0133 and 0138 replace lab-wide client_sample_id and name indexes with per-project ones."""
+    after = set(before) - {
+        "idx_samples_client_sample_id",
+        "samples_name_key",
+        "idx_samples_name_unique",
+    }
+    after.update({"idx_samples_project_client_sample_id", "uq_samples_name_project"})
+    return after
+
+
 def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:
     """0101 is before ELISA and instrument-tracking catalog rows.
 
@@ -382,6 +395,9 @@ def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:
     # their entries. 0122 seeds units OD, s, and 1. The 0102 frozen counts
     # cannot include lists/list_entries/units after that, or the round-trip
     # would treat those seed rows as drift.
+    # 0136 seeds test:read / project:read and rewrites Client role grants.
+    # 0137 removes the 0083 settings row when no user ever saved it (it has
+    # no client to belong to).
     skip = {
         "schema_tables",
         "schema_columns",
@@ -389,6 +405,9 @@ def _assert_counts_after_later_migrations(before: dict, after: dict) -> None:
         "lists",
         "list_entries",
         "units",
+        "permissions",
+        "role_permissions",
+        "configuring_agent_settings",
     } | extra | missing
     left = {key: value for key, value in before.items() if key not in skip}
     right = {key: value for key, value in after.items() if key not in skip}

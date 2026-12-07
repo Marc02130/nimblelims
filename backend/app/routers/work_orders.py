@@ -5,8 +5,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.rbac import require_config_edit, require_experiment_manage, require_sample_read
-from app.core.security import get_current_user
+from app.core.rbac import (
+    require_config_edit,
+    require_experiment_manage,
+    require_routing_read,
+    require_sample_read,
+)
 from app.database import get_db
 from app.schemas.work_order import (
     RouteItem,
@@ -36,7 +40,7 @@ def list_routing_map(
     analysis_id: Optional[UUID] = None,
     sample_type_id: Optional[UUID] = None,
     active_only: bool = True,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_routing_read),
     db: Session = Depends(get_db),
 ):
     svc = _svc(db, user)

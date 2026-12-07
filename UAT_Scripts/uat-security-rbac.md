@@ -23,7 +23,7 @@ This document contains User Acceptance Testing (UAT) scripts for security and Ro
   - At least one sample in accessible project
   - At least one sample in inaccessible project
 - Test user accounts:
-  - Client user with `client_id` set to specific client (not System), only `sample:read` permission
+  - Client user with `client_id` set to specific client (not System), read permissions only (`sample:read`, `test:read`, `result:read`, `project:read`, `batch:read`; migration 0136). No `test:assign`, `result:review`, or `project:manage`
   - Administrator user (for comparison)
   - Lab Technician user (seeded as `lab-tech` with `client_id = System_client_id`, full lab technician permissions)
   - Lab Manager user (seeded as `lab-manager` with `client_id = System_client_id`)
@@ -250,7 +250,7 @@ Verify that client users can only access their own projects, samples, and result
 |------|-------|
 | **User Role** | Client |
 | **User client_id** | Client user has `client_id` set (e.g., "Client Alpha" UUID) |
-| **User Permissions** | Client user has only `sample:read` permission (per migration 0004) |
+| **User Permissions** | Client user has read permissions only: `sample:read`, `test:read`, `result:read`, `project:read`, `batch:read` (migration 0136). No `test:assign`, `result:review`, or `project:manage` |
 | **Projects Exist** | At least two projects exist:<br>- Project Alpha: `client_id` = Client Alpha UUID (accessible)<br>- Project Beta: `client_id` = Client Beta UUID (inaccessible) |
 | **Samples Exist** | At least one sample in Project Alpha (accessible)<br>At least one sample in Project Beta (inaccessible) |
 | **RLS Enabled** | RLS policies enabled on `samples`, `projects`, `tests`, `results` tables |
@@ -277,6 +277,12 @@ Verify that client users can only access their own projects, samples, and result
 | 4.1 | Make API call: GET `/samples` | API call succeeds (HTTP 200) |
 | 4.2 | Verify response filtered | Response contains only samples from accessible projects |
 | 4.3 | Verify database query | Database query automatically filtered by RLS policy:<br>- `samples_access` policy checks `has_project_access(project_id)`<br>- Policy returns only rows where user has access |
+| 5 | **Verify Client Is Read-Only** | |
+| 5.1 | On `/projects` and `/client-projects` | Lists load; no Create, Edit, or Delete controls |
+| 5.2 | API: POST `/tests/` and POST `/tests/assign` on a Project Alpha sample | HTTP 403; no test row created |
+| 5.3 | API: PATCH `/tests/{id}/review` on a Project Alpha test | HTTP 403; test status, `review_date`, and sample status unchanged |
+| 5.4 | API: POST `/projects`, PATCH and DELETE `/projects/{project_alpha_uuid}` | HTTP 403; project unchanged and still active |
+| 5.5 | API: POST `/client-projects`, PATCH and DELETE `/client-projects/{id}` for Client Alpha | HTTP 403; client project unchanged and still active |
 
 ### Expected Results
 
@@ -410,10 +416,11 @@ Verify that `config:edit` alone cannot create, change, or deactivate users, and 
 | 5 | As `config-editor`, `PATCH /roles/{administrator_role_id}` with a new name, then `PATCH /roles/{own_role_id}` with name `Administrator` | Both **403** (`Only a user whose role is at least 'Administrator' ...`). Role names are unchanged |
 | 6 | As `config-editor`, `PUT /roles/{own_role_id}/permissions` adding `user:manage` | **403** `Cannot grant permissions you do not hold: user:manage`. Role permissions unchanged |
 | 7 | As `config-editor`, `PUT /roles/{bench_role_id}/permissions` with only permissions `config-editor` holds | **200** |
-| 8 | Log in as the narrow user manager. `PATCH /users/{admin_id}` with a new password, a new email, or `active: false` | **403** each time (`Role 'Administrator' has permissions you do not hold: ...`). Administrator row unchanged |
-| 9 | As the narrow user manager, `PATCH /users/{bench_user_id}` with the Lab Manager `role_id` | **403**. Bench user's role unchanged |
-| 10 | As the narrow user manager, reset the password of a user whose role holds only `sample:read` | **200**. That user must change password at next login; their old session returns **401** |
-| 11 | As `admin`, create a user, change a role, reset a password | All succeed as before |
+| 8 | As `config-editor`, `PUT /roles/{administrator_role_id}/permissions` with only permissions `config-editor` holds, then with `[]`. Repeat with `{lab_manager_role_id}` | **403** each time (`Only a user whose role is at least 'Administrator' ...` / `'Lab Manager'`). `GET /roles/{id}/permissions` for both roles is unchanged; `admin` still sees **Users** and schema editing |
+| 9 | Log in as the narrow user manager. `PATCH /users/{admin_id}` with a new password, a new email, or `active: false` | **403** each time (`Role 'Administrator' has permissions you do not hold: ...`). Administrator row unchanged |
+| 10 | As the narrow user manager, `PATCH /users/{bench_user_id}` with the Lab Manager `role_id` | **403**. Bench user's role unchanged |
+| 11 | As the narrow user manager, reset the password of a user whose role holds only `sample:read` | **200**. That user must change password at next login; their old session returns **401** |
+| 12 | As `admin`, create a user, change a role, reset a password | All succeed as before |
 
 ### Pass/Fail Criteria
 
@@ -422,6 +429,7 @@ Verify that `config:edit` alone cannot create, change, or deactivate users, and 
 | `config:edit` alone cannot write users | ✓ | ✗ |
 | `config:edit` cannot rename a role to or from a privileged role name | ✓ | ✗ |
 | Role permission replacement never adds a permission the caller lacks | ✓ | ✗ |
+| Role permission replacement never narrows a role whose name ranks above the caller | ✓ | ✗ |
 | `user:manage` cannot act on an account with more access than the caller | ✓ | ✗ |
 | `user:manage` cannot assign a role with more access than the caller | ✓ | ✗ |
 | Administrator account administration still works | ✓ | ✗ |
@@ -471,6 +479,97 @@ Verify that a process-definition step's accepted sample types can be read only w
 | The step must belong to the definition in the path | ✓ | ✗ |
 | Client, no-permission, and unset sessions cannot select or write the rows | ✓ | ✗ |
 | Lab roles still read and replace the allow-list; routing-map saves still work | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
+## Test Case 6: Analyte Instrument Synonyms Stay Inside the Lab
+
+### Test Case ID
+TC-RBAC-ANALYTE-ALIASES-001
+
+### Description
+Verify that analyte aliases (instrument / contract-lab column synonyms) are returned only to users whose stored role holds `config:edit`, `test:configure`, `analysis:manage`, or `result:enter`. Client portal and no-permission sessions still read the analyte catalog, but every `aliases` list is empty and `GET /analytes/{id}/aliases` is refused.
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Analytes** | Analyte A (active) with alias `ALIAS-A`; Analyte B (inactive) with alias `ALIAS-B` |
+| **Users** | `client`, `lab-tech`, `admin` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `client`, `GET /analytes?page=1&size=100` and copy Analyte A's id | **200**. Every row has `aliases: []`. `ALIAS-A` is not in the body |
+| 2 | As `client`, `GET /analytes?page=1&size=100&active=false`, then `GET /analytes/{A}` and `GET /analytes/{B}` | `aliases: []` on every row. Neither alias appears in any body |
+| 3 | As `client`, `GET /analytes/{A}/aliases`, then `{B}` | **403** both times. No alias in the body |
+| 4 | As `client`, send a token whose `permissions` claim lists `config:edit`, then repeat step 3 | **403**. Permissions come from the stored role, not the token |
+| 5 | As `client`, `POST /analytes/{A}/aliases` and `DELETE /analytes/{A}/aliases/{alias_id}` | **403** both times. Alias rows unchanged |
+| 6 | As `lab-tech`, `GET /analytes/{A}/aliases` and `GET /analytes/{A}` | **200**. `ALIAS-A` returned on both |
+| 7 | As `admin`, open **Admin → Analytes**, edit Analyte A | The form lists `ALIAS-A`; add/remove still works |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Client and no-permission users never receive alias strings from any analyte read | ✓ | ✗ |
+| A forged permission claim in the token does not unlock aliases | ✓ | ✗ |
+| Lab roles and analyte administrators still read aliases | ✓ | ✗ |
+| Alias create/delete stays on the configuration permissions | ✓ | ✗ |
+
+### Test Result
+- [ ] **PASS** - All criteria met
+- [ ] **FAIL** - One or more criteria not met
+
+**Notes**: _________________________________________________________
+
+---
+
+## Test Case 7: Lab Roles Read but Do Not Change Shared Process Definitions
+
+### Test Case ID
+TC-RBAC-PROCESS-DEF-CATALOG-001
+
+### Description
+Verify that every lab role can read and instantiate the shared process-definition catalog, but changing an existing definition (rename, description, deactivate, add step) needs `config:edit`, through the API and through the table policies (migration `0135_process_def_write_rls`).
+
+### Preconditions
+
+| Item | Value |
+|------|-------|
+| **Process definition** | Definition A created by `admin`, active, one step named `Extraction` |
+| **Users** | `alice-tech` (Lab Technician, NovaBio client), `lab-tech` and `lab-manager` (System client), `client`, `admin` |
+
+### Test Steps
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | As `alice-tech`, `GET /v1/eln-process-definitions` and `GET /v1/eln-process-definitions/{A}` | **200**. Definition A and its `Extraction` step are listed |
+| 2 | As `alice-tech`, `PATCH /v1/eln-process-definitions/{A}` with a new `name`, then a new `description`, then `active: false` | **403** `Permission 'config:edit' required` each time. Definition A unchanged |
+| 3 | As `alice-tech`, `POST /v1/eln-process-definitions/{A}/steps` with one of her own templates | **403**. Definition A still has only `Extraction` |
+| 4 | Repeat steps 2–3 as `lab-tech` and as `lab-manager` | **403** each time. Definition A unchanged |
+| 5 | As `alice-tech`, `POST /v1/eln-process-definitions/{A}/instantiate` | **201**. The new process has only the `Extraction` step |
+| 6 | As `alice-tech`, `POST /v1/eln-process-definitions` with one step, then `POST /v1/eln-processes` with free-form `steps` | **201** both times. Later `PATCH` of her own definition is **403** |
+| 7 | As `client`, `GET` and `PATCH /v1/eln-process-definitions/{A}` | **403** both times |
+| 8 | As `admin`, `PATCH /v1/eln-process-definitions/{A}` with a new description, then add a step | **200** and **201** |
+| 9 | In `psql`, `SET ROLE lims_app`, set `app.current_user_id` to `alice-tech`, then `UPDATE eln_process_definitions SET active = false WHERE id = '{A}'` and `INSERT` a step into Definition A | `UPDATE 0`. The `INSERT` fails with a row-level security error |
+
+### Pass/Fail Criteria
+
+| Criteria | Pass | Fail |
+|----------|------|------|
+| Every lab role can read and instantiate the catalog | ✓ | ✗ |
+| Without `config:edit`, no lab role can rename, describe, deactivate, or add a step to an existing definition | ✓ | ✗ |
+| The table policies refuse the same writes when the API is bypassed | ✓ | ✗ |
+| Lab roles can still create new definitions and free-form processes | ✓ | ✗ |
+| Administrator can still change the catalog | ✓ | ✗ |
 
 ### Test Result
 - [ ] **PASS** - All criteria met

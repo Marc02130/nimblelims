@@ -966,7 +966,7 @@ def test_agent_off_requires_confirm_and_keeps_previous(client, admin_h, db_sessi
         assert "does not set maintenance tracking" in exc.gap
     else:
         raise AssertionError("apply should refuse maintenance_tracked")
-    monkeypatch.setattr(svc, "_key_for_run", lambda _db: (
+    monkeypatch.setattr(svc, "_key_for_run", lambda _db, _client_id: (
         type("P", (), {"agent_provider": "xai", "agent_model": "grok-test-model"})(),
         "test-key",
     ))

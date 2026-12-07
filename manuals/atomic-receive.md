@@ -80,7 +80,9 @@ If `analysis_ids` is present and **non-empty** → **422**. Do not ignore. Do no
 5. For each barcode → Container (`type_id` = sticky type) + Contents → same sample  
 6. Return `tests: []`; CORE never inserts Test or Result rows
 
-**Errors:** duplicate barcode → **409** (full rollback); missing required → **422**; non-empty `analysis_ids` → **422** before receive writes; no project access / client → **403**.
+**Errors:** duplicate barcode → **409** (full rollback); `client_sample_id` already on a sample you can see → **409** `client_sample_id already exists`; missing required → **422**; non-empty `analysis_ids` → **422** before receive writes; no project access / client → **403**.
+
+A barcode held by a container you cannot see still returns **409**, because barcodes are unique for the whole lab. That response is `That record already exists.` It does not name the barcode, the field, or the index. Another client's `client_sample_id` does not conflict: the id is unique only within its project.
 
 **Response (minimum):** `sample_id`, `sample_name`, `status`, `project_id`, `containers[]`, `tests[]`.
 
@@ -90,7 +92,8 @@ If `analysis_ids` is present and **non-empty** → **422**. Do not ignore. Do no
 
 | Identity | Field | Rule |
 |----------|--------|------|
-| Vessel | `containers.name` | Scanned barcode; unique; 409 on collision |
+| Vessel | `containers.name` | Scanned barcode; unique for the lab; 409 on collision |
+| Sponsor id | `samples.client_sample_id` | Optional; unique within the project |
 | Material | `samples.name` | System template; tech does not type it |
 
 ---

@@ -7,17 +7,29 @@ role_in_experiment, processing_conditions JSONB, replicate_number, and optional
 test_id/result_id for direct linking.
 """
 import uuid
-from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Integer, UniqueConstraint
+from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Index, Integer, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from .base import Base, BaseModel
+from .base import Base, BaseModel, owner_client_id, scoped_name
 
 
 class ExperimentTemplate(BaseModel):
     """Reusable experiment definition; template_definition JSONB holds structure/params."""
     __tablename__ = 'experiment_templates'
+    __table_args__ = (
+        Index(
+            'uq_experiment_templates_name_client',
+            'name',
+            'client_id',
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index('idx_experiment_templates_client_id', 'client_id'),
+    )
 
+    name = scoped_name()
+    client_id = owner_client_id()
     template_definition = Column(JSONB, nullable=False, server_default='{}')
     custom_attributes = Column(JSONB, nullable=True, server_default='{}')  # legacy - phased out via hard cutover to FieldDefinition
     # Controls which state machine applies to LimsRuns created from this template.
@@ -31,7 +43,19 @@ class ExperimentTemplate(BaseModel):
 class Experiment(BaseModel):
     """A run of an experiment (from template or ad-hoc)."""
     __tablename__ = 'experiments'
+    __table_args__ = (
+        Index(
+            'uq_experiments_name_client',
+            'name',
+            'client_id',
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index('idx_experiments_client_id', 'client_id'),
+    )
 
+    name = scoped_name()
+    client_id = owner_client_id()
     experiment_template_id = Column(
         PostgresUUID(as_uuid=True),
         ForeignKey('experiment_templates.id'),

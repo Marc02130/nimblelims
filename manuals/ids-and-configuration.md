@@ -15,7 +15,7 @@ This document describes how identifiers (IDs) work for entities like samples and
 
 - **What it is**: A unique, human-readable label (e.g. `SAMPLE-2024-001`, `PROJ-ACME-20240108-001`).
 - **Set where**: Either supplied on create/update or **auto-generated from name templates** when omitted.
-- **Used for**: Display in the UI, search, and user-facing identification. Must be unique per entity type (enforced by `name` column and, for generated names, by the name-generation logic).
+- **Used for**: Display in the UI, search, and user-facing identification. Must be unique per entity type within the scope that row-level security grants (enforced by a unique index and, for generated names, by the name-generation logic): projects, client projects, experiments, experiment templates, LIMS runs, and ELN processes per client; samples per project; tests per sample. Another client's name never conflicts. Other entities (lists, analyses, units, container barcodes, batches, …) stay unique lab-wide.
 - **Storage**: Stored in the entity table’s `name` column. **Which** name is generated is controlled by configuration (see below).
 
 So for “IDs like sample and project”: the **id** is the UUID; the **name** is the configurable, human-facing identifier. Both are stored on the entity row; only the rules for generating `name` come from configuration.
@@ -35,7 +35,7 @@ Configuration that depends on entity type (sample, project, etc.) is stored in a
 | Template string and metadata | Table `name_templates` | Column `entity_type` (e.g. `'sample'`, `'project'`, `'batch'`, `'analysis'`, `'container'`). Only **one active** template per `entity_type` (unique partial index). |
 | Next sequence number for `{SEQ}` | PostgreSQL sequences | **Scoped by “name without {SEQ}”** (sequence_key): e.g. template `{PROJECT}-{SEQ}` gives one sequence per project (`name_template_seq_sample_UTC2600001`, `name_template_seq_sample_UTC2600002`), so the first sample in each project is `…-01`. If the template has no context (e.g. `SAMPLE-{SEQ}`), a single global sequence per entity type is used. **Created on first use** in `name_generation.get_next_sequence()` (not in migrations). |
 | Sequence starting value | PostgreSQL sequences (via POST `/admin/sequences/{entity_type}/start`) | Admins set the next value for the **global** sequence (no key); the sequence is created if it does not exist. Per-context sequences (e.g. per project) start at 1 when first used. |
-| Padding digits for `{SEQ}` | Table `name_templates` (new column: `seq_padding_digits`) | Defaults to 1 (no padding); e.g., 3 for zero-padding to 3 digits (001, 002, ...). |
+| Padding digits for `{SEQ}` | Table `name_templates` (new column: `seq_padding_digits`) | Defaults to 1 (no padding); e.g., 3 for zero-padding to 3 digits (001, 002, ...). Maximum 10. Create and update refuse a wider value; preview (409) and name generation refuse to pad a stored row above 10 until it is updated. |
 | Code for `{CLIENT}` (CLIABV) | Table `clients` (column `abbreviation`) | Optional, unique; when set, used for {CLIENT} in naming; else client name is used. |
 
 So “where configuration is stored” for naming is:

@@ -1,11 +1,11 @@
 """Additive units seed for the calculation catalog (CALC-REQ-28).
 
 Revision ID: 0122_calculation_units_seed
-Revises: 0124_step_types_policies
+Revises: 0140_inactive_role_access
 
-Main's parser-read policies (0122), per-source login lockout (0123), and
-step accepted-sample-type policies (0124) also continue from 0121. This
-revision follows 0124 so the chain has one head. The revision id is unchanged.
+Main continues from 0124_step_types_policies through 0140_inactive_role_access
+(client-scoped names, the read-only Client role, and inactive-role access).
+This revision follows 0140 so the chain has one head. The revision id is unchanged.
 
 Inserts three unit types and three units, each multiplier 1 in its own type:
 
@@ -32,7 +32,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0122_calculation_units_seed"
-down_revision = "0124_step_types_policies"
+down_revision = "0140_inactive_role_access"
 branch_labels = None
 depends_on = None
 

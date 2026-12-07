@@ -170,7 +170,7 @@ class TestBulkAccessioning:
             headers={"Authorization": f"Bearer {token}"}
         )
         
-        assert response.status_code == 200, response.text
+        assert response.status_code == 201, response.text
         data = response.json()
         assert len(data) == 2
         assert data[0]["name"] == "BULK-001"
@@ -212,7 +212,7 @@ class TestBulkAccessioning:
             headers={"Authorization": f"Bearer {token}"}
         )
         
-        assert response.status_code == 200, response.text
+        assert response.status_code == 201, response.text
         data = response.json()
         assert len(data) == 2
         assert data[0]["name"] == "AUTO-100"
@@ -353,7 +353,7 @@ class TestBulkAccessioning:
             headers={"Authorization": f"Bearer {token}"}
         )
         
-        assert response.status_code == 200, response.text
+        assert response.status_code == 201, response.text
         data = response.json()
         assert len(data) == 1
         assert data[0]["name"] == "TEST-BULK-001"
@@ -396,7 +396,7 @@ class TestBulkAccessioning:
             headers={"Authorization": f"Bearer {token}"}
         )
         
-        assert response.status_code == 200, response.text
+        assert response.status_code == 201, response.text
         data = response.json()
         sample_id = UUID(data[0]["id"])
         

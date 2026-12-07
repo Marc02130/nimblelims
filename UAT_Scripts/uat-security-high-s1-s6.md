@@ -99,10 +99,13 @@ Script is idempotent (resets those four usernames’ passwords only).
 | 1 | Confirm compose/env: `SECRET_KEY` set (and/or `JWT_SECRET_KEY` alias) | App starts |
 | 2 | Temporarily set `ENVIRONMENT=production`, clear `ALLOW_INSECURE_DEFAULTS`, set `SECRET_KEY=your-secret-key-change-in-production`, restart backend | Process **refuses to start** / fatal message about default JWT secret |
 | 3 | Restore development flags + secret; restart | Backend healthy (`GET /health` → 200) |
+| 4 | With `ENVIRONMENT=production`, set `SECRET_KEY` to the value copied from `.env.example` (`SECRET_KEY=` line). Repeat with `ALLOW_INSECURE_DEFAULTS=true`, and with only `JWT_SECRET_KEY` set to that value | Each run **refuses to start** with the default JWT secret message |
+| 5 | With `ENVIRONMENT=production`, set `SECRET_KEY` to a random value shorter than 32 characters; restart | Process **refuses to start** with the short JWT secret message |
+| 6 | With `ENVIRONMENT=production`, set `SECRET_KEY` to the output of `openssl rand -hex 32`; restart | Backend healthy (`GET /health` → 200) |
 
 | Result | Pass / Fail | Tester | Date | Notes |
 |--------|-------------|--------|------|-------|
-| Pass | Pass | Tobias | 2026-08-21 | Including step 2. Step 2: production + default secret, backend Exited (1), RuntimeError refusing missing or default JWT secret. Step 3: development restored, `GET /health` 200. |
+| Pass | Pass | Tobias | 2026-08-21 | Including step 2. Step 2: production + default secret, backend Exited (1), RuntimeError refusing missing or default JWT secret. Step 3: development restored, `GET /health` 200. Steps 4–6 added later; not yet run. |
 
 ---
 

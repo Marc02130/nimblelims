@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.core.rbac import require_experiment_manage
+from app.core.rbac import require_config_edit, require_experiment_manage
 from app.services.eln_process_service import ELNProcessService
 from app.schemas.eln_process_definition import (
     ELNProcessDefinitionCreate,
@@ -33,6 +33,19 @@ def get_service(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_experiment_manage),
 ) -> ELNProcessService:
+    return ELNProcessService(db, current_user=current_user)
+
+
+def get_catalog_edit_service(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_experiment_manage),
+    _editor: User = Depends(require_config_edit),
+) -> ELNProcessService:
+    """Changing an existing definition edits the shared lab catalog.
+
+    Must match the UPDATE / INSERT policies on eln_process_definitions and
+    eln_process_definition_steps (0135).
+    """
     return ELNProcessService(db, current_user=current_user)
 
 
@@ -95,7 +108,7 @@ def get_definition(
 def update_definition(
     definition_id: UUID,
     data: ELNProcessDefinitionUpdate,
-    service: ELNProcessService = Depends(get_service),
+    service: ELNProcessService = Depends(get_catalog_edit_service),
 ):
     return _read_definition(
         service, service.update_definition(definition_id, data)
@@ -110,7 +123,7 @@ def update_definition(
 def add_definition_step(
     definition_id: UUID,
     data: ELNProcessDefinitionStepCreate,
-    service: ELNProcessService = Depends(get_service),
+    service: ELNProcessService = Depends(get_catalog_edit_service),
 ):
     return _read_definition(
         service, service.add_definition_step(definition_id, data)

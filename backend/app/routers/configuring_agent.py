@@ -34,7 +34,6 @@ from app.services.configuring_agent_service import (
     begin_run,
     run_in_background,
     start_run,
-    _settings,
     _settings_read,
 )
 from models.user import User
@@ -95,7 +94,7 @@ def get_settings(
     user: User = Depends(require_configuring_agent),
     db: Session = Depends(get_db),
 ):
-    return _json(settings_payload(_settings_read(db)))
+    return _json(settings_payload(_settings_read(db, user.client_id)))
 
 
 @router.put("/settings")
@@ -133,7 +132,7 @@ def get_models(
     user: User = Depends(require_configuring_agent),
     db: Session = Depends(get_db),
 ):
-    return _json({"provider": provider, "models": models_for(db, provider)})
+    return _json({"provider": provider, "models": models_for(db, user, provider)})
 
 
 @router.get("/configurations")

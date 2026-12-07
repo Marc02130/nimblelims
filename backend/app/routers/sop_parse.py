@@ -65,6 +65,8 @@ def create_parse_job(
     sop_text = _text(sop_bytes, sop_file, "SOP file")
     instrument_text = _text(instrument_bytes, instrument_file, "Instrument file")
 
+    # The uploader's client's provider and key, bound once here; 400 with no key.
+    llm = service.resolve_llm()
     job = service.create_job(
         sop_filename=sop_file.filename,
         instrument_filename=instrument_file.filename,
@@ -78,6 +80,7 @@ def create_parse_job(
         # RLS context of this request, for the task's own sessions.
         user_id=service.current_user.id if service.current_user else None,
         client_id=service.current_user.client_id if service.current_user else None,
+        llm=llm,
     )
 
     out = SopParseJobRead.model_validate(job)

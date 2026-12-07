@@ -536,14 +536,17 @@ class TestSopParseJobs:
                 instrument_text=MOCK_INSTRUMENT_TEXT):
         sop_bytes = sop_text.encode()
         instrument_bytes = instrument_text.encode()
-        r = client.post(
-            "/v1/sop-parse",
-            files={
-                "sop_file": ("sop.txt", io.BytesIO(sop_bytes), "text/plain"),
-                "instrument_file": ("instrument.csv", io.BytesIO(instrument_bytes), "text/csv"),
-            },
-            headers=auth_headers,
-        )
+        # Upload needs a resolvable provider key (400 otherwise); no model call here.
+        with patch.dict("os.environ", {"ANTHROPIC_API_KEY": "placeholder-key"}), \
+             patch("app.services.sop_parse_service.SOPParseService.run_extraction_background"):
+            r = client.post(
+                "/v1/sop-parse",
+                files={
+                    "sop_file": ("sop.txt", io.BytesIO(sop_bytes), "text/plain"),
+                    "instrument_file": ("instrument.csv", io.BytesIO(instrument_bytes), "text/csv"),
+                },
+                headers=auth_headers,
+            )
         return r
 
     def test_create_job_returns_202_pending(self, client, auth_headers):

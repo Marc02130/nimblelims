@@ -38,7 +38,7 @@ from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
-from .base import Base, BaseModel
+from .base import Base, BaseModel, owner_client_id, scoped_name
 from .wrappers import (
     WRAPPER_CATALOG,
     wrapper_mate_key,
@@ -691,8 +691,18 @@ class ELNProcess(BaseModel):
             unique=True,
             postgresql_where=text("work_order_id IS NOT NULL"),
         ),
+        Index(
+            "uq_eln_processes_name_client",
+            "name",
+            "client_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("idx_eln_processes_client_id", "client_id"),
     )
 
+    name = scoped_name()
+    client_id = owner_client_id()
     work_order_id = Column(
         PostgresUUID(as_uuid=True),
         ForeignKey("work_orders.id", use_alter=True, name="fk_eln_processes_work_order_id"),

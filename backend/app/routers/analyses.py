@@ -27,7 +27,11 @@ from app.schemas.asked_for import (
 from app.services.asked_for_service import AskedForService
 from app.services.calculation_config_service import refuse_if_active
 from app.core.security import get_current_user, get_user_permissions
-from app.core.rbac import require_any_permission, require_config_edit
+from app.core.rbac import (
+    require_any_permission,
+    require_config_edit,
+    require_param_def_read,
+)
 from app.core.patch_fields import assign_updates, explicit_updates
 from uuid import UUID
 import logging
@@ -593,11 +597,14 @@ def unlink_analyte_from_analysis(
 @router.get("/{analysis_id}/analyte-rules", response_model=List[AnalyteRuleResponse])
 def get_analysis_analyte_rules(
     analysis_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_any_permission(["config:edit", "test:configure", "analysis:manage"])),
     db: Session = Depends(get_db)
 ):
     """
     Get all analyte rules for an analysis.
+    Requires config:edit, test:configure, or analysis:manage permission.
+    Limits, calculations, and defaults are lab configuration. result:review is
+    not accepted because migration 0013 grants it to the Client role.
     """
     try:
         analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
@@ -830,10 +837,13 @@ def delete_analysis_analyte_rule(
 @router.get("/{analysis_id}/param-defs", response_model=AnalysisParamDefsResponse)
 def get_analysis_param_defs(
     analysis_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_param_def_read),
     db: Session = Depends(get_db),
 ):
-    """Catalog of method params for an analysis. Empty list is the OOB path."""
+    """Catalog of method params for an analysis. Empty list is the OOB path.
+
+    Requires config:edit or test:assign. The Client role is refused.
+    """
     svc = AskedForService(db, current_user=current_user)
     rows = svc.list_param_defs(analysis_id)
     items = [AnalysisParamDefRead.model_validate(r) for r in rows]

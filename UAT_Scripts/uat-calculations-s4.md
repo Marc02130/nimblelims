@@ -40,7 +40,7 @@
 
 ## Units seed and the lookup (CALC-REQ-28, OQ-CALC-44)
 
-12. `test_0122_is_the_single_alembic_head`: revision `0122_calculation_units_seed` revises `0124_step_types_policies` (main's parser-read, login-lockout, and step-type policy migrations stay in front of it), the id is at most 32 characters, upgrade does not `DELETE FROM units` and does not `ENABLE ROW LEVEL SECURITY`, and `0129_analysis_release` is the only Alembic head.
+12. `test_0122_sits_under_the_single_alembic_head`: revision `0122_calculation_units_seed` revises `0140_inactive_role_access` (main's chain through inactive-role access stays in front of it), the id is at most 32 characters, upgrade does not `DELETE FROM units` and does not `ENABLE ROW LEVEL SECURITY`, and `0129_analysis_release` is the only Alembic head.
 13. `test_seeded_units_and_lookup_do_not_use_rls`, as `app_test_role`:
     - `units` has `relrowsecurity` false, `relforcerowsecurity` false, and no `pg_policy` row. `multiplier` is `numeric(20, 10)`.
     - `OD`, `s`, and `1` each load with multiplier `1` and types `absorbance`, `time`, and `dimensionless`.

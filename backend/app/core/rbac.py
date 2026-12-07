@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from models.user import User, Role, Permission, role_permissions
-from app.core.security import get_current_user, get_user_permissions
+from app.core.security import active_role_name, get_current_user, get_user_permissions
 from uuid import UUID
 
 # System client ID (hardcoded for consistency with migrations)
@@ -26,8 +26,12 @@ def is_system_client_or_admin(user: User) -> bool:
     """
     Check if user is Administrator or associated with System client (lab employees).
     System client users and Administrators have full access to all data.
+    A user whose role is inactive has neither.
     """
-    if user.role.name == "Administrator":
+    role_name = active_role_name(user)
+    if role_name is None:
+        return False
+    if role_name == "Administrator":
         return True
     if user.client_id == SYSTEM_CLIENT_ID:
         return True
@@ -65,11 +69,11 @@ def role_name_rank(name: Optional[str]) -> int:
 
 
 def role_permission_names(db: Session, role_id: UUID) -> Set[str]:
-    """Permission names attached to a role, read the same way as get_user_permissions."""
+    """Active permission names attached to a role, read the same way as get_user_permissions."""
     rows = (
         db.query(Permission.name)
         .join(role_permissions, role_permissions.c.permission_id == Permission.id)
-        .filter(role_permissions.c.role_id == role_id)
+        .filter(role_permissions.c.role_id == role_id, Permission.active == True)  # noqa: E712
         .all()
     )
     return {row[0] for row in rows}
@@ -77,7 +81,7 @@ def role_permission_names(db: Session, role_id: UUID) -> Set[str]:
 
 def ensure_role_names_within_caller(caller: User, names: Iterable[Optional[str]]) -> None:
     """Refuse when a role name carries more access by name than the caller's own role."""
-    caller_rank = role_name_rank(caller.role.name if caller.role else None)
+    caller_rank = role_name_rank(active_role_name(caller))
     for name in names:
         if role_name_rank(name) > caller_rank:
             raise HTTPException(
@@ -185,7 +189,7 @@ def require_role(role_name: str):
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db)
     ) -> User:
-        if current_user.role.name != role_name:
+        if active_role_name(current_user) != role_name:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Role '{role_name}' required"
@@ -204,7 +208,7 @@ def require_any_role(role_names: List[str]):
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db)
     ) -> User:
-        if current_user.role.name not in role_names:
+        if active_role_name(current_user) not in role_names:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"One of the following roles required: {', '.join(role_names)}"
@@ -224,7 +228,7 @@ def require_client_access(client_id: Optional[str] = None):
         db: Session = Depends(get_db)
     ) -> User:
         # Admins can access all data
-        if current_user.role.name == "Administrator":
+        if active_role_name(current_user) == "Administrator":
             return current_user
         
         # If client_id is specified, check if user belongs to that client
@@ -256,7 +260,7 @@ def require_project_access(project_id: Optional[str] = None):
         db: Session = Depends(get_db)
     ) -> User:
         # Admins can access all data
-        if current_user.role.name == "Administrator":
+        if active_role_name(current_user) == "Administrator":
             return current_user
         
         # If project_id is specified, check if user has access to that project
@@ -314,6 +318,29 @@ require_experiment_manage = require_permission("experiment:manage")
 # Parser definitions: config editors and run importers (experiment:manage).
 # Must match the data_parsers / parser_analyses SELECT policy (0122).
 require_parser_read = require_any_permission(["config:edit", "experiment:manage"])
+
+_param_def_permission = require_any_permission(["config:edit", "test:assign"])
+
+
+def require_param_def_read(current_user: User = Depends(_param_def_permission)) -> User:
+    """Method-parameter catalog: config editors and lab staff who order tests.
+
+    The seeded Client role still holds test:assign, so it is refused by name.
+    Must match the analysis_param_defs SELECT policy (0130).
+    """
+    role_name = active_role_name(current_user)
+    if role_name is None or role_name == "Client":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Client role cannot read method parameters",
+        )
+    return current_user
+
+
+# Routing map reads: lab roles that run or configure work.
+# Must match the routing_map policy (0134). Step accepted-sample-type
+# reads stay on require_experiment_manage (0124).
+require_routing_read = require_any_permission(["config:edit", "experiment:manage"])
 
 # Role-based dependencies
 require_admin = require_role("Administrator")

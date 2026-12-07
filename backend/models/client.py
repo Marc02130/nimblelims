@@ -1,9 +1,9 @@
-from sqlalchemy import Column, String, DateTime, UUID, ForeignKey, Boolean, Numeric
+from sqlalchemy import Column, String, DateTime, UUID, ForeignKey, Boolean, Index, Numeric
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import uuid
-from .base import BaseModel, Base
+from .base import BaseModel, Base, scoped_name
 
 
 class Client(BaseModel):
@@ -77,7 +77,11 @@ class ContactMethod(Base):
 
 class ClientProject(BaseModel):
     __tablename__ = 'client_projects'
-    
+    __table_args__ = (
+        Index('uq_client_projects_name_client', 'name', 'client_id', unique=True),
+    )
+
+    name = scoped_name()
     # ClientProject-specific fields
     client_id = Column(PostgresUUID(as_uuid=True), ForeignKey('clients.id'), nullable=False)
     custom_attributes = Column(JSONB, nullable=True, server_default='{}')

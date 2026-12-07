@@ -116,7 +116,7 @@ const Navbar: React.FC = () => {
             </Button>
           )}
 
-          {hasPermission('project:manage') && (
+          {(hasPermission('project:manage') || hasPermission('project:read')) && (
             <Button
               color="inherit"
               startIcon={<ViewList />}

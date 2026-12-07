@@ -29,11 +29,16 @@ from app.core.patch_fields import explicit_updates
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from app.core.db_errors import commit_or_409, constraint_name, is_unique_violation
+from app.core.db_errors import (
+    commit_or_409,
+    constraint_name,
+    is_unique_violation,
+    unique_conflict,
+)
 from app.core.lab_time import days_from_today, resolve_lab_timezone
 
 SAMPLE_UNIQUE = {
-    "samples_name_key": "A sample with this name already exists. Sample names must be unique.",
+    "uq_samples_name_project": "A sample with this name already exists in this project.",
 }
 
 router = APIRouter()
@@ -863,7 +868,7 @@ def accession_sample(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=SAMPLE_UNIQUE.get(
                     constraint_name(exc) or "",
-                    SAMPLE_UNIQUE["samples_name_key"],
+                    SAMPLE_UNIQUE["uq_samples_name_project"],
                 ),
             ) from exc
         logger.error(f"Error during sample accession: {str(exc)}", exc_info=True)
@@ -880,7 +885,11 @@ def accession_sample(
         )
 
 
-@router.post("/bulk-accession", response_model=List[SampleResponse])
+@router.post(
+    "/bulk-accession",
+    response_model=List[SampleResponse],
+    status_code=status.HTTP_201_CREATED,
+)
 def bulk_accession_samples(
     bulk_data: BulkSampleAccessioningRequest,
     current_user: User = Depends(require_sample_create),
@@ -1078,8 +1087,9 @@ def bulk_accession_samples(
         if unique.client_sample_id:
             client_sample_ids.append(unique.client_sample_id)
     
-    # Check for duplicate sample names
+    # Check for duplicate sample names (unique per project)
     existing_samples = db.query(Sample).filter(
+        Sample.project_id == project_id,
         Sample.name.in_(sample_names),
         Sample.active == True
     ).all()
@@ -1201,6 +1211,9 @@ def bulk_accession_samples(
         
         return [SampleResponse.model_validate(sample) for sample in created_samples]
         
+    except IntegrityError as exc:
+        db.rollback()
+        raise unique_conflict(exc) from exc
     except Exception as e:
         # Rollback on any error
         db.rollback()
@@ -1294,8 +1307,9 @@ def update_sample(
     
     sample.modified_by = current_user.id
     sample.modified_at = datetime.now(timezone.utc)
-    
-    db.commit()
+
+    # A name already on another sample in this project is 409, not a 500.
+    commit_or_409(db, SAMPLE_UNIQUE)
     db.refresh(sample)
 
     from app.services.ui_schema_service import UiSchemaService

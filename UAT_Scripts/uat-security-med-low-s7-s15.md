@@ -250,6 +250,107 @@ Folded: **cross-client deny** on empty tube, not only dest INSERT.
 |--------|-------------|--------|------|-------|
 | Pass | Pass | Tobias | 2026-08-21 | `alice-tech` GET/PATCH david empty tube 404/404. Residual: own `created_by` empty tube GET 200, PATCH 500 not 403 (Sec10, not a hold) |
 
+### TC-S11-004 — Creator removed from project loses the container (Required)
+
+**Maps to:** S11 / OQ-S11a / migration `0131_containers_select_project`
+
+Use a lab technician who is **not** on the System client (for example `alice-tech`) and a peer on the same project.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As the technician (on `project_users` for project P), POST `/containers`, then POST `/containers/{id}/contents` with a sample in P | **200** / **200** |
+| 2 | As the peer, PATCH that container's `description` and `concentration` | **200** |
+| 3 | As admin, delete the technician's `project_users` row for P | Row removed |
+| 4 | As the technician, GET `/containers` | **200**; the container is not listed; the peer's description is not in the body |
+| 5 | As the technician, GET `/containers/{id}` and GET `/containers/{id}/contents` | **404** / **404** |
+| 6 | As the technician, PATCH `/containers/{id}` | **404**; stored row unchanged |
+| 7 | Repeat 4–6 after giving the technician a different project Q | Same results |
+| 8 | As the peer, GET `/containers` | Container and sample still listed |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
+### TC-S11-005 — Run checklist follows its run's client (Required)
+
+**Maps to:** migration `0132_run_checklist_client_scope`
+
+Setup: as `admin`, create a Lab Technician user in PharmaTest CRO (`client-cro-002`, not `alice-tech`'s NovaBio). Sign in as that user and create a LIMS run, a checklist on it, and two queued steps (one moved to in process). Note the run id, checklist id, and step ids. `alice-tech` and `carol-manager` are NovaBio.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `alice-tech`, GET `/v1/lims-runs/{run_id}` | **404** |
+| 2 | As `alice-tech`, GET `/v1/lims-run-checklists/{checklist_id}` and `.../steps` | **404**, no checklist name or step notes in the body |
+| 3 | As `alice-tech`, GET `/v1/lims-run-checklist-steps/{step_id}` | **404** |
+| 4 | As `alice-tech`, PATCH `.../{step_id}/notes`, POST `.../start`, `.../complete`, `.../fail` | **404**; as `admin`, the step's notes and status are unchanged |
+| 5 | As `alice-tech`, POST `/v1/lims-run-checklists/{checklist_id}/steps` and DELETE `/v1/lims-run-checklists/{checklist_id}` | **404**; as `admin`, the checklist and its step count are unchanged |
+| 6 | As `carol-manager`, GET `/v1/lims-run-checklists/{checklist_id}` | **404** |
+| 7 | As `admin`, GET `/v1/lims-run-checklists/{checklist_id}` | **200** |
+| 8 | As `alice-tech`, create a run, add a checklist with a step, start and complete the step, then delete the checklist | **201** / **200** / **204** |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
+### TC-S11-006 — Another client's names are neither revealed nor reserved (Required)
+
+**Maps to:** migration `0138_client_scoped_names`
+
+Setup: as `admin`, create a Lab Manager user in PharmaTest CRO (`client-cro-002`), and a PharmaTest project with that user in `project_users`. `carol-manager` is a NovaBio Lab Manager; give her a NovaBio project in `project_users` too. Pick a fresh label such as `UAT-NAME-<date>`. Sign in as the PharmaTest manager and, using that label as the name, create an experiment template, an experiment, a LIMS run (any active analysis), an ELN process, a client project for PharmaTest, and a sample accessioned on the PharmaTest project with one assigned test. Note each id.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `carol-manager`, GET each PharmaTest record by id | **404**, label not in the body |
+| 2 | As `carol-manager`, create the same six records with the same label: client project for NovaBio, sample on her NovaBio project with the same analysis | **201** (sample accession **200**). New ids. The label is not reported as taken |
+| 3 | As `admin`, list each record type filtered to the label | Two rows each (one per client). PharmaTest rows unchanged. Two tests named `<label>_test_<analysis id>`, one per sample |
+| 4 | As `carol-manager`, repeat step 2 for the experiment and the client project | **400** or **409**: her own client already holds the name |
+| 5 | As `carol-manager`, PATCH her NovaBio project name to the PharmaTest project's name | **200**. PharmaTest project unchanged |
+| 6 | As `carol-manager`, POST `/client-projects` with `client_id` = PharmaTest, once with the label and once with an unused name | The same status and body both times. No row created |
+| 7 | As a fresh label, `carol-manager` creates an experiment first, then the PharmaTest manager creates one with that label | Both **201** |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
+### TC-S11-007 — Same-client project names hidden by assignment are not revealed (Required)
+
+**Maps to:** migration `0139_project_names_visible_scope`
+
+Setup: as `admin`, create three NovaBio projects: `UAT-HIDDEN-<date>`, `UAT-A-<date>`, and `UAT-B-<date>`. Put `carol-manager` (NovaBio Lab Manager) in `project_users` for `UAT-A` and `UAT-B` only.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `carol-manager`, GET the `UAT-HIDDEN` project by id and list NovaBio projects | **404**; `UAT-HIDDEN` not in the list |
+| 2 | As `carol-manager`, PATCH `UAT-A` name to `UAT-HIDDEN-<date>` | **200**, saved, same as step 3 |
+| 3 | As `carol-manager`, PATCH `UAT-B` name to an unused label | **200**, saved |
+| 4 | As `admin`, GET the original `UAT-HIDDEN` project | **200**, name and description unchanged |
+| 5 | As `carol-manager`, PATCH `UAT-B` name to `UAT-HIDDEN-<date>` (now her own `UAT-A`'s name) | **400** `Project name already exists`; nothing renamed |
+| 6 | As `admin`, POST `/projects` for NovaBio with the name of an existing NovaBio project | **400** `Project name already exists` |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
+### TC-S11-008 — An inactive role grants nothing (Required)
+
+**Maps to:** migration `0140_inactive_role_access`; `PATCH /roles/{id}`, `/auth/login`, every authenticated route
+
+Setup: as `admin`, create a role `UAT Retired <date>` with `sample:read`, and a user on it in NovaBio. Sign in as that user in a second browser and keep the session open. Note the user id and role id.
+
+| Step | Action | Expected |
+|------|--------|----------|
+| 1 | As `admin`, PATCH `/roles/{role_id}` with `{"active": false}` | **400** `Cannot deactivate role: 1 user(s) are assigned to this role`. Role still active |
+| 2 | As `admin`, PATCH `/users/{user_id}` with `{"active": false}`, then repeat step 1 | **200**. The role leaves the role list |
+| 3 | As `admin`, PATCH `/users/{user_id}` with `{"active": true}` | The user is active again, still on the inactive role |
+| 4 | In the second browser, reload, or call `/auth/me` and `/samples` with the old session | **401** on every route (cookie and Bearer) |
+| 5 | Sign in as the user with the right password, then with a wrong one | Both **401** with the same body. No token, no cookie. `last_login` unchanged |
+| 6 | DB: as `app_test_role` with `app.current_user_id` = the user, run `SELECT is_admin(), has_experiment_access(), has_project_access('<project id>')` | All **false** |
+| 7 | As `admin`, PATCH the role `{"active": true}` and sign in as the user again | **200**; the role's permissions are back |
+
+| Result | Pass / Fail | Tester | Date | Notes |
+|--------|-------------|--------|------|-------|
+| | | | | |
+
 ### TC-S5-001 — Off-cohort execute still refused (High regression)
 
 **Maps to:** S5 (spine must stay green)

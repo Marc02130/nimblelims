@@ -136,16 +136,6 @@ def create_client_project(
     Requires project:manage permission.
     Sets audit fields (created_by, modified_by).
     """
-    # Check for unique name
-    existing_client_project = db.query(ClientProject).filter(
-        ClientProject.name == client_project_data.name
-    ).first()
-    if existing_client_project:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Client project name already exists"
-        )
-    
     # Verify client exists
     from models.client import Client
     client = db.query(Client).filter(Client.id == client_project_data.client_id).first()
@@ -157,6 +147,17 @@ def create_client_project(
     
     # Validate client access: non-System/Admin users can only create client projects for their own client
     validate_client_access(current_user, client_project_data.client_id)
+
+    # Names are unique per client (uq_client_projects_name_client)
+    existing_client_project = db.query(ClientProject).filter(
+        ClientProject.client_id == client_project_data.client_id,
+        ClientProject.name == client_project_data.name
+    ).first()
+    if existing_client_project:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Client project name already exists"
+        )
     
     # Validate custom_attributes if provided
     validated_custom_attributes = {}
@@ -216,7 +217,9 @@ def update_client_project(
     updates = explicit_updates(client_project_data, client_project, refuse_null={"active"})
     if "name" in updates and updates["name"] != client_project.name:
         existing_client_project = db.query(ClientProject).filter(
-            ClientProject.name == updates["name"]
+            ClientProject.client_id == client_project.client_id,
+            ClientProject.name == updates["name"],
+            ClientProject.id != client_project.id,
         ).first()
         if existing_client_project:
             raise HTTPException(

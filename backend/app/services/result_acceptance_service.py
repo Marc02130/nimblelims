@@ -19,6 +19,7 @@ from app.schemas.flexible_experiment import (
     ValueChoiceRead,
 )
 from app.services.result_promotion_service import ResultPromotionService, _norm, _stringify
+from app.services.result_review_guard import ResultReviewGuard
 from app.services.run_failure import counts_as_failed
 from models.flexible_experiment import LimsRun, LimsRunData
 from models.result import Result
@@ -112,19 +113,17 @@ class ResultAcceptanceService:
                 ),
             )
 
-        # Each run has its own Test (tests.lims_run_id). The accepted value is
+        # Each run has its own Test (tests.lims_run_id). Lock both runs' tests
+        # and their samples before reading review state. The accepted value is
         # the one active result for the slot, on the picked run's Test.
-        slot_tests = {
-            t.lims_run_id: t
-            for t in self.db.query(Test)
-            .filter(
-                Test.sample_id == body.sample_id,
-                Test.analysis_id == run.analysis_id,
-                Test.lims_run_id.in_([run.id, other.id]),
-                Test.active == True,  # noqa: E712
-            )
-            .all()
-        }
+        guard = ResultReviewGuard(self.db, self.current_user)
+        locked = guard.lock_tests(
+            Test.sample_id == body.sample_id,
+            Test.analysis_id == run.analysis_id,
+            Test.lims_run_id.in_([run.id, other.id]),
+            Test.active == True,  # noqa: E712
+        )
+        slot_tests = {t.lims_run_id: t for t in locked.values()}
         test = slot_tests.get(picked.lims_run_id)
         if test is None:
             raise HTTPException(
@@ -146,16 +145,32 @@ class ResultAcceptanceService:
                     Result.replicate == body.replicate,
                     Result.active == True,  # noqa: E712
                 )
+                .order_by(Result.created_at, Result.id)
+                .with_for_update(of=Result)
+                .populate_existing()
                 .first()
             )
 
         unpicked_run_id = other.id if picked.lims_run_id == run.id else run.id
+        unpicked_test = slot_tests.get(unpicked_run_id)
         existing = slot_result(test)
-        shown_elsewhere = slot_result(slot_tests.get(unpicked_run_id))
+        shown_elsewhere = (
+            slot_result(unpicked_test)
+            if unpicked_test is not None and unpicked_test.id != test.id
+            else None
+        )
         shown = shown_elsewhere or existing
         previous_value = shown.raw_result if shown else None
         previous_run = shown.lims_run_id if shown else None
         user_id = self._user_id()
+        # Accepting does not require result:update. A reviewed test still
+        # requires result:review, including the other run's result this pick retires.
+        guard.authorize(test, replacing=False)
+        if shown_elsewhere is not None and unpicked_test is not None:
+            guard.authorize(unpicked_test, replacing=False)
+        guard.reopen(test)
+        if shown_elsewhere is not None and unpicked_test is not None:
+            guard.reopen(unpicked_test)
         if shown_elsewhere is not None:
             shown_elsewhere.active = False
             shown_elsewhere.modified_by = user_id

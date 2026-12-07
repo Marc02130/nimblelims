@@ -3,6 +3,9 @@ from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import relationship
 from .base import BaseModel
 
+# Widest {SEQ} zero-pad accepted on write and honoured on generation.
+MAX_SEQ_PADDING_DIGITS = 10
+
 
 class NameTemplate(BaseModel):
     __tablename__ = 'name_templates'

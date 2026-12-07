@@ -92,7 +92,7 @@ Default tube: Cryovial (2mL). Receive UI does not preselect a tube and does not 
 | **Actor** | `alice-tech` (same wave) |
 | **Project** | mAb-2301 PK Study |
 | **Sticky fields** | Same as AR-HV-01 |
-| **Barcodes / payload refs** | `NBIO-AR-0001`→`EXT-PK-001`, `0002`→`EXT-PK-002`, `0003`→`EXT-PK-003`, `0004`→`EXT-PK-004`. Omit `client_sample_id` on `0005`–`0024`. IDs are **globally unique** (`samples.client_sample_id` UNIQUE). Overlay on AR-HV-01. |
+| **Barcodes / payload refs** | `NBIO-AR-0001`→`EXT-PK-001`, `0002`→`EXT-PK-002`, `0003`→`EXT-PK-003`, `0004`→`EXT-PK-004`. Omit `client_sample_id` on `0005`–`0024`. IDs are **unique within the project** (`samples (project_id, client_sample_id)` UNIQUE). Overlay on AR-HV-01. |
 | **Expected HTTP** | `201`. Replaying an `EXT-PK-*` on another tube → unique-violation / 409 (not a separate AR-* ID). |
 | **Expected DB** | Four rows with those `client_sample_id` values; remaining 20 have NULL. Zero Tests. |
 | **Not in P0** | No per-project uniqueness (constraint is global). |

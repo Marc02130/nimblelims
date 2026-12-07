@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.db_errors import unique_conflict
 from app.core.name_generation import generate_name_for_sample
 from app.core.rbac import validate_client_access
 from app.schemas.sample import (
@@ -280,10 +281,7 @@ def receive_sample(
     except IntegrityError as e:
         db.rollback()
         logger.info("Atomic receive integrity conflict: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Duplicate barcode or unique constraint violation",
-        ) from e
+        raise unique_conflict(e) from e
     except Exception as e:
         db.rollback()
         logger.exception("Atomic receive failed")

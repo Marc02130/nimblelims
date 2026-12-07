@@ -42,39 +42,17 @@ def upgrade() -> None:
             {'id': client_role_id}
         )
     
-    # Get permission IDs for Client role permissions
-    # Try to use: sample:read, test:read, result:read, project:read, batch:read
-    # If some don't exist, fall back to: test:assign, result:review, project:manage
-    permissions_to_assign = []
-    
-    # Check which permissions exist and add them
-    permission_checks = [
-        ('sample:read', None),  # Required, should exist
-        ('test:read', 'test:assign'),  # Preferred: test:read, fallback: test:assign
-        ('result:read', 'result:review'),  # Preferred: result:read, fallback: result:review
-        ('project:read', 'project:manage'),  # Preferred: project:read, fallback: project:manage
-        ('batch:read', None)  # Required, should exist
+    # Client is read-only. Never substitute a write permission for a missing
+    # read permission; 0136 creates test:read / project:read and grants them.
+    permissions_to_assign = [
+        'sample:read',
+        'test:read',
+        'result:read',
+        'project:read',
+        'batch:read',
     ]
     
-    for preferred, fallback in permission_checks:
-        # Check if preferred permission exists
-        perm_check = connection.execute(
-            sa.text("SELECT id FROM permissions WHERE name = :perm_name"),
-            {'perm_name': preferred}
-        ).fetchone()
-        
-        if perm_check:
-            permissions_to_assign.append(preferred)
-        elif fallback:
-            # Check if fallback exists
-            fallback_check = connection.execute(
-                sa.text("SELECT id FROM permissions WHERE name = :perm_name"),
-                {'perm_name': fallback}
-            ).fetchone()
-            if fallback_check:
-                permissions_to_assign.append(fallback)
-    
-    # Assign permissions to Client role
+    # Assign permissions to Client role (names not yet seeded match no row)
     for perm_name in permissions_to_assign:
         connection.execute(
             sa.text("""
