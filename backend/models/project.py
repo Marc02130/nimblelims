@@ -9,7 +9,9 @@ from .base import BaseModel, Base, scoped_name
 class Project(BaseModel):
     __tablename__ = 'projects'
     __table_args__ = (
-        Index('uq_projects_name_client', 'name', 'client_id', unique=True),
+        # Not unique: projects_access hides same-client projects that are not
+        # assigned to the caller. The router checks names among visible rows.
+        Index('idx_projects_name_client', 'name', 'client_id'),
     )
 
     name = scoped_name()
