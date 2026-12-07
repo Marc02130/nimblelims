@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from app.core.db_errors import commit_or_409
+from app.services.sample_status_write import set_reviewed_if_tests_complete
 
 TEST_UNIQUE = {
     "uq_tests_name_sample": "This sample already has that test (same analysis). Use the existing test.",
@@ -472,26 +473,9 @@ def review_test(
     test.modified_by = current_user.id
     test.modified_at = datetime.now(timezone.utc)
     
-    # Update sample status to "Reviewed" if all tests are complete
-    from models.list import ListEntry, List as ListModel
-    reviewed_status = db.query(ListEntry).join(ListModel, ListEntry.list_id == ListModel.id).filter(
-        # list_id is a UUID FK; match the list by name (was compared to a string -> DataError)
-        ListModel.name.in_(("Sample Status", "sample_status")),
-        ListEntry.name == "Reviewed"
-    ).first()
-    
-    if reviewed_status:
-        # Check if all tests for this sample are complete
-        incomplete_tests = db.query(Test).filter(
-            Test.sample_id == test.sample_id,
-            Test.active == True,
-            Test.status != complete_status.id
-        ).count()
-        
-        if incomplete_tests == 0:
-            test.sample.status = reviewed_status.id
-            test.sample.modified_by = current_user.id
-            test.sample.modified_at = datetime.now(timezone.utc)
+    # Sample moves to "Reviewed" only if no active test on it is incomplete.
+    db.flush()
+    set_reviewed_if_tests_complete(db, test.sample_id, current_user.id)
     
     db.commit()
     db.refresh(test)
