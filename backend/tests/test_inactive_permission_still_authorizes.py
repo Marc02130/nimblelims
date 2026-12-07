@@ -35,6 +35,7 @@ from app.core.rbac import SYSTEM_CLIENT_ID, require_all_permissions, role_permis
 from app.core.security import get_password_hash, get_user_permissions
 from models.analysis import Analyte, Analysis
 from models.client import Client
+from models.flexible_experiment import LimsRun
 from models.project import Project, ProjectUser
 from models.result import Result
 from models.sample import Sample
@@ -396,12 +397,22 @@ def test_inactive_result_review_cannot_change_a_reviewed_result(client, db_sessi
     db_session.add_all([sample, analysis, analyte])
     db_session.flush()
     db_session.add(ProjectUser(project_id=project.id, user_id=editor.id, granted_by=admin.id))
+    # Results are entered on a LIMS run. The run is only so the review lock
+    # is what this request hits.
+    run = LimsRun(
+        name=f"Reviewed run {suffix}",
+        created_by=admin.id,
+        modified_by=admin.id,
+    )
+    db_session.add(run)
+    db_session.flush()
     lab_test = LabTest(
         name=f"Reviewed test {suffix}",
         sample_id=sample.id,
         analysis_id=analysis.id,
         status=status_id,
         review_date=datetime(2024, 6, 2, tzinfo=timezone.utc),
+        lims_run_id=run.id,
         created_by=admin.id,
         modified_by=admin.id,
     )

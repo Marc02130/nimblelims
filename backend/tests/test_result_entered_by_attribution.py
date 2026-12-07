@@ -21,6 +21,7 @@ from app.core.rbac import SYSTEM_CLIENT_ID
 from app.core.security import get_password_hash
 from models.analysis import Analyte, Analysis
 from models.client import Client
+from models.flexible_experiment import LimsRun
 from models.project import Project, ProjectUser
 from models.result import Result
 from models.sample import Sample
@@ -159,11 +160,21 @@ def attribution_world(db_session):
     )
     db_session.add_all([sample, analysis, analyte, other_analyte])
     db_session.flush()
+    # Results are entered on a LIMS run. The run is only so create and update
+    # reach the entered_by rules.
+    run = LimsRun(
+        name=f"Attribution run {suffix}",
+        created_by=author.id,
+        modified_by=author.id,
+    )
+    db_session.add(run)
+    db_session.flush()
     lab_test = LabTest(
         name=f"Attribution Test {suffix}",
         sample_id=sample.id,
         analysis_id=analysis.id,
         status=status_id,
+        lims_run_id=run.id,
         created_by=author.id,
         modified_by=author.id,
     )

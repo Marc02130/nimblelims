@@ -25,6 +25,7 @@ from uuid import uuid4
 from app.core.security import create_access_token, get_password_hash, get_user_permissions
 from models.analysis import Analysis, Analyte, AnalysisAnalyte
 from models.batch import Batch, BatchContainer
+from models.flexible_experiment import LimsRun
 from models.container import Container, ContainerType, Contents
 from models.project import Project, ProjectUser
 from models.result import Result
@@ -249,6 +250,16 @@ def _scenario(
             )
         )
 
+    # Results are entered on a LIMS run (tests.lims_run_id). The run lets
+    # these checks reach the review lock instead of the run requirement.
+    run = LimsRun(
+        name=f"Run {suffix}",
+        created_by=owner.id,
+        modified_by=owner.id,
+    )
+    db_session.add(run)
+    db_session.flush()
+
     test = TestRecord(
         name=f"Test {suffix}",
         description="reviewed test",
@@ -256,6 +267,7 @@ def _scenario(
         analysis_id=analysis.id,
         status=complete_status.id,
         review_date=review_date,
+        lims_run_id=run.id,
         created_by=owner.id,
         modified_by=owner.id,
     )
@@ -296,6 +308,7 @@ def _scenario(
             analysis_id=fresh_analysis.id,
             status=in_process_status.id,
             review_date=None,
+            lims_run_id=run.id,
             created_by=owner.id,
             modified_by=owner.id,
         )
