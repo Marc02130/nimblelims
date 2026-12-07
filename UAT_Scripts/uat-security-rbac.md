@@ -416,10 +416,11 @@ Verify that `config:edit` alone cannot create, change, or deactivate users, and 
 | 5 | As `config-editor`, `PATCH /roles/{administrator_role_id}` with a new name, then `PATCH /roles/{own_role_id}` with name `Administrator` | Both **403** (`Only a user whose role is at least 'Administrator' ...`). Role names are unchanged |
 | 6 | As `config-editor`, `PUT /roles/{own_role_id}/permissions` adding `user:manage` | **403** `Cannot grant permissions you do not hold: user:manage`. Role permissions unchanged |
 | 7 | As `config-editor`, `PUT /roles/{bench_role_id}/permissions` with only permissions `config-editor` holds | **200** |
-| 8 | Log in as the narrow user manager. `PATCH /users/{admin_id}` with a new password, a new email, or `active: false` | **403** each time (`Role 'Administrator' has permissions you do not hold: ...`). Administrator row unchanged |
-| 9 | As the narrow user manager, `PATCH /users/{bench_user_id}` with the Lab Manager `role_id` | **403**. Bench user's role unchanged |
-| 10 | As the narrow user manager, reset the password of a user whose role holds only `sample:read` | **200**. That user must change password at next login; their old session returns **401** |
-| 11 | As `admin`, create a user, change a role, reset a password | All succeed as before |
+| 8 | As `config-editor`, `PUT /roles/{administrator_role_id}/permissions` with only permissions `config-editor` holds, then with `[]`. Repeat with `{lab_manager_role_id}` | **403** each time (`Only a user whose role is at least 'Administrator' ...` / `'Lab Manager'`). `GET /roles/{id}/permissions` for both roles is unchanged; `admin` still sees **Users** and schema editing |
+| 9 | Log in as the narrow user manager. `PATCH /users/{admin_id}` with a new password, a new email, or `active: false` | **403** each time (`Role 'Administrator' has permissions you do not hold: ...`). Administrator row unchanged |
+| 10 | As the narrow user manager, `PATCH /users/{bench_user_id}` with the Lab Manager `role_id` | **403**. Bench user's role unchanged |
+| 11 | As the narrow user manager, reset the password of a user whose role holds only `sample:read` | **200**. That user must change password at next login; their old session returns **401** |
+| 12 | As `admin`, create a user, change a role, reset a password | All succeed as before |
 
 ### Pass/Fail Criteria
 
@@ -428,6 +429,7 @@ Verify that `config:edit` alone cannot create, change, or deactivate users, and 
 | `config:edit` alone cannot write users | ✓ | ✗ |
 | `config:edit` cannot rename a role to or from a privileged role name | ✓ | ✗ |
 | Role permission replacement never adds a permission the caller lacks | ✓ | ✗ |
+| Role permission replacement never narrows a role whose name ranks above the caller | ✓ | ✗ |
 | `user:manage` cannot act on an account with more access than the caller | ✓ | ✗ |
 | `user:manage` cannot assign a role with more access than the caller | ✓ | ✗ |
 | Administrator account administration still works | ✓ | ✗ |

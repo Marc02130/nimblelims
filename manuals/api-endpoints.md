@@ -1553,7 +1553,7 @@ List the active permissions assigned to a role.
 ### PUT /roles/{id}/permissions
 Update permissions for a role.
 
-**Requires:** `user:manage` or `config:edit` permission. Every permission the replacement adds to the role must already be held by the caller; otherwise **403** `Cannot grant permissions you do not hold: ...`. Removing permissions, or keeping ones the role already has, is not restricted.
+**Requires:** `user:manage` or `config:edit` permission. Replacing the permissions of a role whose name is one of the names above requires a caller whose role ranks at least as high, even when the replacement only removes permissions or is empty; otherwise **403** and the role's permissions are unchanged. Every permission the replacement adds to the role must already be held by the caller; otherwise **403** `Cannot grant permissions you do not hold: ...`. Within those rules, removing permissions or keeping ones the role already has is not restricted.
 
 **Request:**
 ```json
