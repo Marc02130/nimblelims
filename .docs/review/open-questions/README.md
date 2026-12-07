@@ -19,6 +19,7 @@ Cycle/feature **gates** for workstreams that must not proceed until product/arch
 | *(guidance, not a gate)* [ai-sop-north-star](../requirements/ai-sop-north-star.md) | SOP + example files → vectors → MCP drafts process + parser | **No** — north star goal 2; implement CLOSED until Leadership restamp |
 | [ai-config-breadth.md](ai-config-breadth.md) | AI config for login, reporting, storage, etc. beyond sample processing | **No** — schema-config foundation implement OPEN (Marc green-light next); login/reporting/storage AI still parked |
 | [ui-schema-ddl.md](ui-schema-ddl.md) | UI CREATE TABLE / ADD COLUMN as real Postgres + registries + layout + privileges | **No** — Brief Decides OQ-4–13; Design UX + Günter restamp **Met**; implement **OPEN**; Marc green-light next |
+| [results-samples-audit.md](results-samples-audit.md) | Append-only audit event on results and samples only (#25; reason capture #248) — **OQ-AUD-1 to 17 open** | **No** — requirements draft only; **blocks calculations S12** until Marc answers OQ-AUD-1 |
 
 ## Gate rule
 
