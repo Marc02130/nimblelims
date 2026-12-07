@@ -21,7 +21,7 @@ from app.schemas.result import (
     BatchResultsEntryRequestUS28, TestResultEntry, AnalyteResultEntry
 )
 from app.schemas.batch import BatchResponse
-from app.routers.batches import batch_container_response
+from app.routers.batches import batch_container_response, links_caller_can_see
 from app.core.rbac import (
     require_result_enter, require_result_read, require_result_update,
     require_result_delete, require_result_review, require_permission,
@@ -614,8 +614,9 @@ def enter_batch_results_us28(
         # Refresh batch and return with containers
         db.refresh(batch)
         
-        # Get batch containers for response
-        batch_containers_response = [batch_container_response(bc) for bc in batch_containers]
+        batch_containers_response = [
+            batch_container_response(bc) for bc in links_caller_can_see(db, batch.id)
+        ]
         
         return BatchResponse(
             id=batch.id,
