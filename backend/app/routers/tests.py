@@ -21,6 +21,7 @@ from app.core.rbac import (
 )
 from app.core.security import get_current_user
 from app.core.patch_fields import explicit_updates
+from app.services.result_review_guard import ResultReviewGuard
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -160,6 +161,9 @@ def create_test(
     
     # Validate client access: non-System/Admin users can only create tests for their own client's projects
     validate_client_access(current_user, sample.project.client_id)
+
+    if test_data.review_date is not None:
+        ResultReviewGuard(db, current_user).authorize_review_date(None, test_data.review_date)
     
     # Verify analysis exists
     from models.analysis import Analysis
@@ -317,24 +321,30 @@ def update_test(
     }
     ```
     
+    Changing review_date, or moving the test into or out of a reviewed sample,
+    also requires result:review.
+
     Returns 404 if test not found, 403 if user lacks access (RLS enforced).
     All updates are performed in a single atomic transaction.
     """
-    test = db.query(Test).filter(
-        Test.id == test_id,
-        Test.active == True
-    ).first()
-    
-    if not test:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Test not found"
-        )
+    guard = ResultReviewGuard(db, current_user)
+    test = guard.lock_test(test_id)
     
     # Validate client access: non-System/Admin users can only update tests for their own client's projects
     validate_client_access(current_user, test.sample.project.client_id)
     
     updates = explicit_updates(test_data, test, refuse_null={"active"})
+    if "review_date" in updates:
+        guard.authorize_review_date(test.review_date, updates["review_date"])
+    if "sample_id" in updates and updates["sample_id"] != test.sample_id:
+        target = guard.lock_sample(updates["sample_id"])
+        if target is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid sample ID"
+            )
+        validate_client_access(current_user, target.project.client_id)
+        guard.authorize_test_move(test, target)
     if "custom_attributes" in updates:
         if updates["custom_attributes"] is None:
             test.custom_attributes = None
@@ -371,17 +381,10 @@ def update_test_status(
     """
     Update test status.
     Implements US-8: Test Status Management.
+    Setting review_date also requires result:review.
     """
-    test = db.query(Test).filter(
-        Test.id == test_id,
-        Test.active == True
-    ).first()
-    
-    if not test:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Test not found"
-        )
+    guard = ResultReviewGuard(db, current_user)
+    test = guard.lock_test(test_id)
     
     # Check access control
     if current_user.role.name != "Administrator":
@@ -403,6 +406,9 @@ def update_test_status(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid status ID"
         )
+
+    if status_data.review_date:
+        guard.authorize_review_date(test.review_date, status_data.review_date)
     
     # Update status and related fields
     test.status = status_data.status
