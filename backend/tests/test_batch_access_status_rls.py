@@ -457,6 +457,11 @@ def batch_world(migrated_engine):
             )
             cleanup.execute(text("DELETE FROM batches WHERE id = :id"), {"id": mixed_id})
             _cleanup(cleanup, [caller, owner])
+            # The fixture adds batch:update, batch:delete, and batch:manage so
+            # these tests reach row-level security instead of the permission
+            # check. batch:read is already on the seeded Client role (0136).
+            # Deleting it here strips that grant for every later test in the
+            # same migrated database.
             cleanup.execute(
                 text(
                     """
@@ -464,7 +469,7 @@ def batch_world(migrated_engine):
                     WHERE role_id = :role_id
                       AND permission_id IN (
                         SELECT id FROM permissions
-                        WHERE name IN ('batch:read', 'batch:update', 'batch:delete', 'batch:manage')
+                        WHERE name IN ('batch:update', 'batch:delete', 'batch:manage')
                       )
                     """
                 ),
