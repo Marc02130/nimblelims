@@ -61,7 +61,7 @@ const renderComponent = () => {
 describe('ClientProjects', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseUser.mockReturnValue(mockUser as any);
+    mockUseUser.mockReturnValue(mockUser as unknown as ReturnType<typeof useUser>);
     mockApiService.getClientProjects.mockResolvedValue({
       client_projects: mockClientProjects,
       total: 2,
@@ -100,7 +100,7 @@ describe('ClientProjects', () => {
     mockUseUser.mockReturnValue({
       ...mockUser,
       hasPermission: jest.fn(() => false),
-    } as any);
+    } as unknown as ReturnType<typeof useUser>);
 
     renderComponent();
 
@@ -232,7 +232,7 @@ describe('ClientProjects', () => {
     mockUseUser.mockReturnValue({
       ...mockUser,
       hasPermission: jest.fn(() => false),
-    } as any);
+    } as unknown as ReturnType<typeof useUser>);
 
     renderComponent();
 

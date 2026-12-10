@@ -1,9 +1,8 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import Sidebar from '../components/Sidebar';
-import { UserProvider } from '../contexts/UserContext';
 
 // Mock the API service
 jest.mock('../services/apiService', () => ({
@@ -210,7 +209,7 @@ describe('Sidebar', () => {
 
   describe('Navigation', () => {
     test('navigates to dashboard when logo is clicked', () => {
-      const { container } = renderWithProviders(<Sidebar {...defaultProps} />, ['/receive']);
+      renderWithProviders(<Sidebar {...defaultProps} />, ['/receive']);
       
       const logo = sidebar().getByLabelText('Navigate to dashboard');
       fireEvent.click(logo);
@@ -220,7 +219,7 @@ describe('Sidebar', () => {
     });
 
     test('navigates when navigation item is clicked', () => {
-      const { container } = renderWithProviders(<Sidebar {...defaultProps} />);
+      renderWithProviders(<Sidebar {...defaultProps} />);
       
       const receiveButton = sidebar().getAllByLabelText('Navigate to Receive')[0];
       fireEvent.click(receiveButton);
@@ -281,7 +280,7 @@ describe('Sidebar', () => {
     test('collapses admin accordion when not on admin route', () => {
       renderWithProviders(<Sidebar {...defaultProps} />, ['/dashboard']);
       
-      const accordion = sidebar().getByLabelText('Admin section');
+      const _accordion = sidebar().getByLabelText('Admin section');
       // Accordion should be collapsed initially when not on admin route
       // Note: The component sets expanded based on route, so this may vary
     });
@@ -440,7 +439,7 @@ describe('Sidebar', () => {
 
     test('calls onMobileClose when temporary drawer is closed', () => {
       mockUseMediaQuery.mockReturnValue(true); // Mobile
-      const { container } = renderWithProviders(<Sidebar {...defaultProps} mobileOpen={true} />);
+      renderWithProviders(<Sidebar {...defaultProps} mobileOpen={true} />);
       
       // The drawer's onClose should be connected to onMobileClose
       // This is tested implicitly through the component structure

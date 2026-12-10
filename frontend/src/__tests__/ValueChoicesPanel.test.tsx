@@ -8,8 +8,8 @@ const mockAccept = jest.fn();
 
 jest.mock('../services/apiService', () => ({
   apiService: {
-    getLimsRunValueChoices: (...args: any[]) => mockGet(...args),
-    acceptLimsRunValue: (...args: any[]) => mockAccept(...args),
+    getLimsRunValueChoices: (...args: unknown[]) => mockGet(...args),
+    acceptLimsRunValue: (...args: unknown[]) => mockAccept(...args),
   },
 }));
 

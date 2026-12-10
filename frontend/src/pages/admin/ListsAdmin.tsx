@@ -94,8 +94,9 @@ const ListsAdmin: React.FC = () => {
         const updated = (data || []).find((l: List) => l.id === selectedList.id);
         setSelectedList(updated || null);
       }
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || 'Failed to load lists';
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      const msg = error.response?.data?.detail || 'Failed to load lists';
       setError(msg);
       setSnackbar({ open: true, message: msg, severity: 'error' });
     } finally {
@@ -117,10 +118,11 @@ const ListsAdmin: React.FC = () => {
       setSnackbar({ open: true, message: 'List created', severity: 'success' });
       setListFormOpen(false);
       await loadLists();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to create list',
+        message: error.response?.data?.detail || 'Failed to create list',
         severity: 'error',
       });
       throw err;
@@ -135,10 +137,11 @@ const ListsAdmin: React.FC = () => {
       setListFormOpen(false);
       setListFormList(null);
       await loadLists();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to update list',
+        message: error.response?.data?.detail || 'Failed to update list',
         severity: 'error',
       });
       throw err;
@@ -154,10 +157,11 @@ const ListsAdmin: React.FC = () => {
       setDeleteTarget(null);
       setSelectedList(null);
       await loadLists();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to delete list',
+        message: error.response?.data?.detail || 'Failed to delete list',
         severity: 'error',
       });
       setDeleteDialogOpen(false);
@@ -175,10 +179,11 @@ const ListsAdmin: React.FC = () => {
       setSnackbar({ open: true, message: 'Entry created', severity: 'success' });
       setEntryFormOpen(false);
       await loadLists();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to create entry',
+        message: error.response?.data?.detail || 'Failed to create entry',
         severity: 'error',
       });
       throw err;
@@ -197,10 +202,11 @@ const ListsAdmin: React.FC = () => {
       setEntryFormOpen(false);
       setSelectedEntry(null);
       await loadLists();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to update entry',
+        message: error.response?.data?.detail || 'Failed to update entry',
         severity: 'error',
       });
       throw err;
@@ -215,10 +221,11 @@ const ListsAdmin: React.FC = () => {
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
       await loadLists();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to delete entry',
+        message: error.response?.data?.detail || 'Failed to delete entry',
         severity: 'error',
       });
       setDeleteDialogOpen(false);

@@ -1,11 +1,10 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import BatchFormEnhanced from '../components/batches/BatchFormEnhanced';
 import { apiService, EligibleSample, EligibleSamplesResponse, BatchCompatibilityResult } from '../services/apiService';
-import { UserProvider } from '../contexts/UserContext';
 
 // Mock the API service
 jest.mock('../services/apiService');
@@ -120,9 +119,9 @@ describe('BatchFormEnhanced', () => {
     
     mockApiService.getProjects.mockResolvedValue(mockProjects);
     // /analyses is paginated: {analyses, total, ...}
-    mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 } as any);
+    mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 });
     // The form calls getContainerTypes().catch(); an unmocked (undefined) return breaks loading.
-    mockApiService.getContainerTypes.mockResolvedValue([] as any);
+    mockApiService.getContainerTypes.mockResolvedValue([]);
     mockApiService.getContainers.mockResolvedValue([]);
     mockApiService.getEligibleSamples.mockResolvedValue(createMockEligibleSamples([]));
   });
@@ -551,9 +550,9 @@ describe('BatchFormEnhanced Priority Cell Rendering', () => {
     
     mockApiService.getProjects.mockResolvedValue(mockProjects);
     // /analyses is paginated: {analyses, total, ...}
-    mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 } as any);
+    mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 });
     // The form calls getContainerTypes().catch(); an unmocked (undefined) return breaks loading.
-    mockApiService.getContainerTypes.mockResolvedValue([] as any);
+    mockApiService.getContainerTypes.mockResolvedValue([]);
     mockApiService.getContainers.mockResolvedValue([]);
   });
 
@@ -664,9 +663,9 @@ describe('BatchFormEnhanced Tooltip Accessibility', () => {
     
     mockApiService.getProjects.mockResolvedValue(mockProjects);
     // /analyses is paginated: {analyses, total, ...}
-    mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 } as any);
+    mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 });
     // The form calls getContainerTypes().catch(); an unmocked (undefined) return breaks loading.
-    mockApiService.getContainerTypes.mockResolvedValue([] as any);
+    mockApiService.getContainerTypes.mockResolvedValue([]);
     mockApiService.getContainers.mockResolvedValue([]);
   });
 

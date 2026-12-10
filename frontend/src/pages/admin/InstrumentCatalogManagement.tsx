@@ -266,20 +266,20 @@ const InstrumentCatalogManagement: React.FC<{
       setSchedules(schedData || []);
       setEvents(eventData || []);
       setDowntime(downData || []);
-      setVendors((vendorData || []).map((v: any) => ({ id: v.id, name: v.name })));
+      setVendors((vendorData || []).map((v: { id: string; name: string }) => ({ id: v.id, name: v.name })));
       try {
         const clientsData = await apiService.getClients();
         const list = Array.isArray(clientsData)
           ? clientsData
           : clientsData?.clients || clientsData?.items || [];
-        setClients(list.map((c: any) => ({ id: c.id, name: c.name })).filter((c: ClientOption) => c.id && c.name));
+        setClients(list.map((c: { id: string; name: string }) => ({ id: c.id, name: c.name })).filter((c: ClientOption) => c.id && c.name));
       } catch {
         setClients([]);
       }
       try {
         const kinds = await apiService.getListEntries('maintenance_types');
         setMaintenanceKinds(
-          (kinds || []).map((e: any) => ({ id: e.id, name: e.name, active: e.active !== false }))
+          (kinds || []).map((e: { id: string; name: string; active?: boolean }) => ({ id: e.id, name: e.name, active: e.active !== false }))
         );
       } catch {
         setMaintenanceKinds([]);
@@ -287,13 +287,14 @@ const InstrumentCatalogManagement: React.FC<{
       try {
         const reasons = await apiService.getListEntries('downtime_reasons');
         setDowntimeReasons(
-          (reasons || []).map((e: any) => ({ id: e.id, name: e.name, active: e.active !== false }))
+          (reasons || []).map((e: { id: string; name: string; active?: boolean }) => ({ id: e.id, name: e.name, active: e.active !== false }))
         );
       } catch {
         setDowntimeReasons([]);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load instrument catalogs');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load instrument catalogs');
     } finally {
       setLoading(false);
     }
@@ -392,7 +393,32 @@ const InstrumentCatalogManagement: React.FC<{
     return text;
   };
 
-  const openEdit = (row: any) => {
+  const openEdit = (row: {
+    id: string;
+    name: string;
+    description?: string;
+    active: boolean;
+    maintenance_tracked?: boolean;
+    instrument_type_id: string;
+    vendor_id?: string;
+    model?: string;
+    serial_number?: string;
+    asset_tag?: string;
+    status?: string;
+    client_id?: string | null;
+    interval_days?: string | number;
+    kind_id: string;
+    service_vendor_id?: string;
+    instrument_id: string;
+    schedule_id?: string;
+    performed_on?: string;
+    passed?: boolean;
+    certificate_url?: string;
+    note?: string;
+    started_at?: string;
+    ended_at?: string;
+    reason_id: string;
+  }) => {
     setEditingId(row.id);
     setStopReason(null);
     setChangeReason('');
@@ -601,11 +627,12 @@ const InstrumentCatalogManagement: React.FC<{
       }
       setDialogOpen(false);
       await loadAll();
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error.response?.data?.detail;
       const message =
         (detail && typeof detail === 'object' && detail.message) ||
-        err.message ||
+        error.message ||
         (typeof detail === 'string' ? detail : 'Save failed');
       if (detail && typeof detail === 'object' && detail.code) {
         setStopReason(message);
@@ -621,8 +648,9 @@ const InstrumentCatalogManagement: React.FC<{
       await apiService.updateInstrument(row.id, { status: 'retired', active: false });
       setSuccess('Instrument retired');
       await loadAll();
-    } catch (err: any) {
-      setError(err.response?.data?.detail?.message || err.response?.data?.detail || 'Retire failed');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      setError(error.response?.data?.detail?.message || (error.response?.data?.detail as string | undefined) || 'Retire failed');
     }
   };
 
@@ -647,11 +675,12 @@ const InstrumentCatalogManagement: React.FC<{
       setFirstDueDate('');
       setFirstDueReason('');
       await loadAll();
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error.response?.data?.detail;
       setError(
         (detail && typeof detail === 'object' && detail.message) ||
-          err.message ||
+          error.message ||
           (typeof detail === 'string' ? detail : 'Could not set the first due date')
       );
     } finally {
@@ -699,11 +728,12 @@ const InstrumentCatalogManagement: React.FC<{
       setVoidReason('');
       setVoidReasonError('');
       await loadAll();
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error.response?.data?.detail;
       setError(
         (detail && typeof detail === 'object' && detail.message) ||
-          err.message ||
+          error.message ||
           (typeof detail === 'string' ? detail : 'Could not void the event')
       );
     } finally {

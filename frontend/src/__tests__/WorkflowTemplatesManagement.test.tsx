@@ -28,22 +28,6 @@ const mockAdminUser = {
   permissions: ['config:edit', 'workflow:execute'],
 };
 
-const mockConfigEditOnlyUser = {
-  id: '2',
-  username: 'configuser',
-  email: 'config@example.com',
-  role: 'Lab Manager',
-  permissions: ['config:edit'],
-};
-
-const mockExecuteOnlyUser = {
-  id: '3',
-  username: 'executeuser',
-  email: 'execute@example.com',
-  role: 'Lab Technician',
-  permissions: ['workflow:execute'],
-};
-
 const mockNoPermUser = {
   id: '4',
   username: 'noperm',
@@ -159,7 +143,9 @@ describe('WorkflowTemplatesManagement', () => {
 
   test('shows permission error when load returns 403', async () => {
     const { apiService } = require('../services/apiService');
-    const err: any = new Error('Forbidden');
+    const err = new Error('Forbidden') as Error & {
+      response?: { status: number; data?: unknown };
+    };
     err.response = { status: 403 };
     apiService.getWorkflowTemplates.mockRejectedValue(err);
 

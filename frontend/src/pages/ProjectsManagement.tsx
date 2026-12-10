@@ -1,14 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Box,
-  Typography,
-  Button,
-  Alert,
-  CircularProgress,
-  IconButton,
-  Tooltip,
-  Chip,
-} from '@mui/material';
+import {Box, Typography, Button, Alert, CircularProgress, Tooltip, Chip} from '@mui/material';
 import {
   Add,
   Edit,
@@ -48,15 +39,15 @@ interface Project {
   client?: Client;
   client_project?: ClientProject;
   status_name?: string;
-  custom_attributes?: Record<string, any>;
+  custom_attributes?: Record<string, unknown>;
 }
 
 const ProjectsManagement: React.FC = () => {
-  const { hasPermission, user, isSystemClient, isAdmin } = useUser();
+  const { hasPermission, user } = useUser();
   const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
-  const [statuses, setStatuses] = useState<any[]>([]);
+  const [statuses, setStatuses] = useState<Array<{ id: string; name: string; entry_value: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -84,7 +75,7 @@ const ProjectsManagement: React.FC = () => {
       ]);
       setClients(clientsData || []);
       setStatuses(statusesData || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load lookup data:', err);
     }
   };
@@ -112,9 +103,9 @@ const ProjectsManagement: React.FC = () => {
       // Handle paginated response
       if (response.projects) {
         // Enrich projects with status names
-        const enrichedProjects = response.projects.map((project: any) => ({
+        const enrichedProjects = response.projects.map((project: Project) => ({
           ...project,
-          status_name: statuses.find((s: any) => s.id === project.status)?.name || 'Unknown',
+          status_name: statuses.find((s: { id: string; name: string }) => s.id === project.status)?.name || 'Unknown',
         }));
         setProjects(enrichedProjects);
         setTotal(response.total || 0);
@@ -125,20 +116,21 @@ const ProjectsManagement: React.FC = () => {
           : Array.isArray(response)
             ? response
             : [];
-        const enrichedProjects = list.map((project: any) => ({
+        const enrichedProjects = list.map((project: Project) => ({
           ...project,
-          status_name: statuses.find((s: any) => s.id === project.status)?.name || 'Unknown',
+          status_name: statuses.find((s: { id: string; name: string }) => s.id === project.status)?.name || 'Unknown',
         }));
         setProjects(enrichedProjects);
         setTotal(enrichedProjects.length);
       }
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('Access denied: You do not have permission to view these projects. Client users can only view projects for their own client.');
-      } else if (err.response?.status === 404) {
+      } else if (error.response?.status === 404) {
         setError('No projects found. This may be due to access restrictions.');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load projects');
+        setError(error.response?.data?.detail || 'Failed to load projects');
       }
     } finally {
       setLoading(false);
@@ -163,7 +155,7 @@ const ProjectsManagement: React.FC = () => {
     client_id: string;
     client_project_id?: string;
     status: string;
-    custom_attributes?: Record<string, any>;
+    custom_attributes?: Record<string, unknown>;
   }) => {
     await apiService.createProject(data);
     await loadProjects();
@@ -176,7 +168,7 @@ const ProjectsManagement: React.FC = () => {
     client_id: string;
     client_project_id?: string;
     status: string;
-    custom_attributes?: Record<string, any>;
+    custom_attributes?: Record<string, unknown>;
   }) => {
     if (!selectedProject) return;
     await apiService.updateProject(selectedProject.id, data);
@@ -191,8 +183,9 @@ const ProjectsManagement: React.FC = () => {
       await loadProjects();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete project');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete project');
     }
   };
 
@@ -422,7 +415,7 @@ const ProjectsManagement: React.FC = () => {
               Delete Project
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Are you sure you want to delete "{deleteTarget.name}"? This will soft-delete the project (set active=false).
+              Are you sure you want to delete &quot;{deleteTarget.name}&quot;? This will soft-delete the project (set active=false).
             </Typography>
             <Box display="flex" justifyContent="flex-end" gap={1}>
               <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>

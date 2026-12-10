@@ -14,11 +14,11 @@ jest.mock('../services/apiService', () => ({
   // Real helpers (ApiService.formatError, addClientFilterIfNeeded, types); only the client is mocked.
   ...jest.requireActual('../services/apiService'),
   apiService: {
-    getListEntries: (...args: any[]) => mockGetListEntries(...args),
-    getProjects: (...args: any[]) => mockGetProjects(...args),
-    getContainerTypes: (...args: any[]) => mockGetContainerTypes(...args),
-    receiveSample: (...args: any[]) => mockReceiveSample(...args),
-    getSchemaRuntime: (...args: any[]) => mockGetSchemaRuntime(...args),
+    getListEntries: (...args: unknown[]) => mockGetListEntries(...args),
+    getProjects: (...args: unknown[]) => mockGetProjects(...args),
+    getContainerTypes: (...args: unknown[]) => mockGetContainerTypes(...args),
+    receiveSample: (...args: unknown[]) => mockReceiveSample(...args),
+    getSchemaRuntime: (...args: unknown[]) => mockGetSchemaRuntime(...args),
     getCurrentUser: jest.fn().mockResolvedValue({
       id: '1',
       username: 'tech',
@@ -60,7 +60,9 @@ describe('AtomicReceive', () => {
     mockGetListEntries.mockResolvedValue([{ id: 'type-1', name: 'Blood' }]);
     mockGetProjects.mockImplementation(async (filters?: { size?: number }) => {
       if (filters?.size != null && filters.size > 100) {
-        const err: any = new Error('Unprocessable Entity');
+        const err = new Error('Unprocessable Entity') as Error & {
+          response?: { status: number; data?: unknown };
+        };
         err.response = {
           status: 422,
           data: {

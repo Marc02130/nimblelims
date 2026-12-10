@@ -17,7 +17,7 @@ import {
   Switch,
   FormHelperText,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { formatInstant } from '../../utils/localDate';
 
@@ -135,7 +135,16 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
         return;
       }
 
-      const submitData: any = {};
+      const submitData: {
+        name?: string;
+        description?: string | null;
+        username?: string;
+        email?: string;
+        password?: string;
+        role_id?: string;
+        client_id?: string | null;
+        active?: boolean;
+      } = {};
 
       if (isEdit) {
         // For updates, only include fields that have changed
@@ -175,14 +184,15 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
         }
       }
 
-      await onSubmit(submitData);
+      await onSubmit(submitData as Parameters<UserFormDialogProps['onSubmit']>[0]);
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: unknown } | string | Array<{ msg?: string; message?: string; loc?: Array<string | number> }>; message?: string } } };
       // Handle Pydantic validation errors (422) which return detail as array
-      const detail = err.response?.data?.detail;
+      const detail = error.response?.data?.detail;
       if (Array.isArray(detail)) {
         // Extract error messages from Pydantic validation errors
-        const messages = detail.map((e: any) => e.msg || e.message || JSON.stringify(e)).join(', ');
+        const messages = detail.map((e: { msg?: string; message?: string }) => e.msg || e.message || JSON.stringify(e)).join(', ');
         setError(messages || 'Validation error');
       } else if (typeof detail === 'string') {
         setError(detail);
@@ -218,7 +228,7 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="name">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Name"
@@ -234,7 +244,7 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="username">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Username"
@@ -250,7 +260,7 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
 
                   <Grid size={12}>
                     <Field name="description">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Description"
@@ -267,7 +277,7 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="email">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Email"
@@ -298,7 +308,7 @@ const UserFormDialog: React.FC<UserFormDialogProps> = ({
                   {!isEdit && (
                     <Grid size={12}>
                       <Field name="password">
-                        {({ field, meta }: any) => (
+                        {({ field, meta }: FieldProps) => (
                           <TextField
                             {...field}
                             label="Password"

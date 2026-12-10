@@ -20,8 +20,14 @@ import { apiService } from '../../services/apiService';
 
 interface DerivativeFormProps {
   parentSampleId: string;
-  onSuccess: (derivative: any) => void;
+  onSuccess: (derivative: unknown) => void;
   onCancel: () => void;
+}
+
+interface NamedOption {
+  id: string;
+  name: string;
+  type_name?: string;
 }
 
 interface DerivativeFormData {
@@ -37,17 +43,23 @@ interface DerivativeFormData {
   source_container_id: string;
 }
 
-function asRows(data: any): Array<{ id: string; name: string }> {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.containers)) return data.containers;
+function asRows(data: unknown): NamedOption[] {
+  if (Array.isArray(data)) return data as NamedOption[];
+  if (data && typeof data === 'object') {
+    const record = data as { items?: unknown; containers?: unknown };
+    if (Array.isArray(record.items)) return record.items as NamedOption[];
+    if (Array.isArray(record.containers)) return record.containers as NamedOption[];
+  }
   return [];
 }
 
-function apiErrorMessage(err: any, fallback: string): string {
-  const detail = err?.response?.data?.detail;
+function apiErrorMessage(err: unknown, fallback: string): string {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (detail && typeof detail.message === 'string') return detail.message;
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: string }).message === 'string') {
+    return (detail as { message?: string }).message as string;
+  }
   return fallback;
 }
 
@@ -67,9 +79,9 @@ const DerivativeForm: React.FC<DerivativeFormProps> = ({ parentSampleId, onSucce
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [listEntries, setListEntries] = useState<any>({});
-  const [units, setUnits] = useState<any[]>([]);
-  const [containers, setContainers] = useState<Array<{ id: string; name: string }>>([]);
+  const [listEntries, setListEntries] = useState<{ sample_types?: NamedOption[] }>({});
+  const [units, setUnits] = useState<NamedOption[]>([]);
+  const [containers, setContainers] = useState<NamedOption[]>([]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -91,7 +103,7 @@ const DerivativeForm: React.FC<DerivativeFormProps> = ({ parentSampleId, onSucce
     loadData();
   }, []);
 
-  const handleInputChange = (field: keyof DerivativeFormData, value: any) => {
+  const handleInputChange = <K extends keyof DerivativeFormData>(field: K, value: DerivativeFormData[K]) => {
     setFormData(prev => ({
       ...prev,
       [field]: value,
@@ -140,7 +152,7 @@ const DerivativeForm: React.FC<DerivativeFormProps> = ({ parentSampleId, onSucce
 
       const result = await apiService.createDerivative(derivativeData);
       onSuccess(result);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMessage(err, 'Failed to create derivative'));
     } finally {
       setLoading(false);
@@ -198,7 +210,7 @@ const DerivativeForm: React.FC<DerivativeFormProps> = ({ parentSampleId, onSucce
                   value={formData.sample_type}
                   onChange={(e) => handleInputChange('sample_type', e.target.value)}
                 >
-                  {listEntries.sample_types?.map((entry: any) => (
+                  {listEntries.sample_types?.map((entry) => (
                     <MenuItem key={entry.id} value={entry.id}>
                       {entry.name}
                     </MenuItem>

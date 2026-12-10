@@ -91,7 +91,7 @@ const Dashboard: React.FC = () => {
     try {
       // Samples carry list-entry ids only (no *_info objects), so the grid
       // needs these lists to show names. Optional lists fall back to [].
-      const optional = (p: Promise<any>) => Promise.resolve(p).catch(() => []);
+      const optional = (p: Promise<unknown>) => Promise.resolve(p).catch(() => []);
       const [statusesRaw, projectsResponse, sampleTypesRaw, matricesRaw, qcTypesRaw] = await Promise.all([
         apiService.getListEntries('sample_status'),  // Use normalized slug format
         apiService.getProjects(),
@@ -101,7 +101,7 @@ const Dashboard: React.FC = () => {
       ]);
 
       // Ensure arrays for .map() – API may return objects or paginated shape
-      const asArray = (raw: any) => (Array.isArray(raw) ? raw : []);
+      const asArray = (raw: unknown) => (Array.isArray(raw) ? raw : []);
       const statuses = asArray(statusesRaw);
       const projects = Array.isArray(projectsResponse?.projects)
         ? projectsResponse.projects
@@ -116,7 +116,7 @@ const Dashboard: React.FC = () => {
         matrices: asArray(matricesRaw),
         qcTypes: asArray(qcTypesRaw),
       });
-    } catch (err: any) {
+    } catch (_err: unknown) {
       setError('Failed to load filter data');
     }
   };
@@ -127,14 +127,15 @@ const Dashboard: React.FC = () => {
       const raw = await apiService.getSamples(filters);
       const samplesData = Array.isArray(raw) ? raw : (raw?.samples ?? []);
       setSamples(Array.isArray(samplesData) ? samplesData : []);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load samples');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load samples');
     } finally {
       setLoading(false);
     }
   };
 
-  const getLookupName = (id: string, list: any[]) => {
+  const getLookupName = (id: string, list: Array<{ id: string; name: string }>) => {
     const item = list.find(item => item.id === id);
     return item ? item.name : 'Unknown';
   };
@@ -165,7 +166,7 @@ const Dashboard: React.FC = () => {
       renderCell: (params) => (
         <Chip
           label={getLookupName(params.row.status, lookupData.statuses)}
-          color={getStatusColor(getLookupName(params.row.status, lookupData.statuses)) as any}
+          color={getStatusColor(getLookupName(params.row.status, lookupData.statuses))}
           size="small"
         />
       )

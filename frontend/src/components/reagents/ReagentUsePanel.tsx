@@ -185,11 +185,12 @@ const ReagentLotPicker: React.FC<{
   );
 };
 
-const errorText = (err: any, fallback: string) => {
-  const detail = err?.response?.data?.detail;
+const errorText = (err: unknown, fallback: string) => {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (detail && typeof detail === 'object' && typeof detail.message === 'string') {
-    return detail.message;
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: string }).message === 'string') {
+    return (detail as { message?: string }).message as string;
   }
   return fallback;
 };

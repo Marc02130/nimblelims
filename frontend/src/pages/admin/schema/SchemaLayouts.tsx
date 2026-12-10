@@ -48,9 +48,20 @@ const SchemaLayouts: React.FC = () => {
   const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
   const [roleId, setRoleId] = useState('');
   const [screen, setScreen] = useState('samples.list');
-  const [tables, setTables] = useState<Array<{ id: string }>>([]);
-  const [available, setAvailable] = useState<any[]>([]);
-  const [onLayout, setOnLayout] = useState<any[]>([]);
+  const [tables, setTables] = useState<Array<{ id: string; physical_name?: string }>>([]);
+  const [available, setAvailable] = useState<Array<{
+    id: string;
+    display_name?: string;
+    physical_name?: string;
+    status?: string;
+  }>>([]);
+  const [onLayout, setOnLayout] = useState<Array<{
+    column_id: string;
+    display_name?: string;
+    physical_name?: string;
+    section?: string;
+    sort_order?: number;
+  }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -72,16 +83,28 @@ const SchemaLayouts: React.FC = () => {
   const load = async () => {
     if (!roleId || !tables.length) return;
     try {
-      const samples = tables.find((t: any) => t.physical_name === 'samples') || tables[0];
+      const samples = tables.find((t) => t.physical_name === 'samples') || tables[0];
       const [cols, layout] = await Promise.all([
         apiService.getSchemaColumns(samples.id),
         apiService.getSchemaLayout(roleId, screen),
       ]);
-      const all = Array.isArray(cols) ? cols.filter((c: any) => c.status === 'active') : [];
-      const fields = layout?.fields || [];
-      const onIds = new Set(fields.map((f: any) => f.column_id));
+      const columnList = (Array.isArray(cols) ? cols : []) as Array<{
+        id: string;
+        display_name?: string;
+        physical_name?: string;
+        status?: string;
+      }>;
+      const all = columnList.filter((c) => c.status === 'active');
+      const fields = ((layout as { fields?: Array<{
+        column_id: string;
+        display_name?: string;
+        physical_name?: string;
+        section?: string;
+        sort_order?: number;
+      }> } | null)?.fields) || [];
+      const onIds = new Set(fields.map((f) => f.column_id));
       setOnLayout(fields);
-      setAvailable(all.filter((c: any) => !onIds.has(c.id)));
+      setAvailable(all.filter((c) => !onIds.has(c.id)));
       setError(null);
     } catch (err) {
       setError(ApiService.formatError(err, 'Failed to load layout'));
@@ -92,7 +115,7 @@ const SchemaLayouts: React.FC = () => {
     void load();
   }, [roleId, screen, tables]);
 
-  const add = (col: any) => {
+  const add = (col: { id: string; display_name?: string }) => {
     setOnLayout((prev) => [
       ...prev,
       { column_id: col.id, display_name: col.display_name, sort_order: prev.length },
@@ -100,7 +123,7 @@ const SchemaLayouts: React.FC = () => {
     setAvailable((prev) => prev.filter((c) => c.id !== col.id));
   };
 
-  const remove = (field: any) => {
+  const remove = (field: { column_id: string; display_name?: string; physical_name?: string }) => {
     setOnLayout((prev) => prev.filter((f) => f.column_id !== field.column_id));
     setAvailable((prev) => [
       ...prev,

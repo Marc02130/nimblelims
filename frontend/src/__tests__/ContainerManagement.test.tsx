@@ -24,14 +24,6 @@ jest.mock('../services/apiService', () => ({
 
 const theme = createTheme();
 
-const mockUser = {
-  id: '1',
-  username: 'testuser',
-  email: 'test@example.com',
-  role: 'Lab Technician',
-  permissions: ['sample:update'],
-};
-
 const mockContainers = [
   {
     id: '1',

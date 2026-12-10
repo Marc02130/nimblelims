@@ -16,14 +16,13 @@ import {
   CircularProgress,
   List,
   ListItem,
-  ListItemText,
 } from '@mui/material';
 import ScienceIcon from '@mui/icons-material/Science';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { useNavigate } from 'react-router-dom';
 import CustomAttributeField from '../common/CustomAttributeField';
@@ -82,54 +81,100 @@ function SampleExperimentsSection({ sampleId }: { sampleId: string }) {
   );
 }
 
+interface CustomAttributeRules {
+  max_length?: number;
+  min_length?: number;
+  min?: number;
+  max?: number;
+  min_date?: string;
+  max_date?: string;
+  options?: string[];
+}
+
 interface CustomAttributeConfig {
   id: string;
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: CustomAttributeRules;
   description?: string;
   active: boolean;
 }
 
+interface LookupOption {
+  id: string;
+  name: string;
+}
+
+interface SampleRecord {
+  id?: string;
+  name?: string;
+  description?: string;
+  due_date?: string | null;
+  received_date?: string | null;
+  report_date?: string | null;
+  sample_type?: string;
+  status?: string;
+  matrix?: string;
+  temperature?: number | null;
+  qc_type?: string | null;
+  custom_attributes?: Record<string, unknown>;
+}
+
+interface SampleFormValues {
+  name: string;
+  description: string;
+  due_date: string | null;
+  received_date: string | null;
+  report_date: string | null;
+  sample_type: string;
+  status: string;
+  matrix: string;
+  temperature: number | null;
+  qc_type: string | null;
+  custom_attributes: Record<string, unknown>;
+}
+
 interface SampleFormProps {
-  sample?: any;
+  sample?: SampleRecord;
   lookupData: {
-    sampleTypes: any[];
-    statuses: any[];
-    matrices: any[];
-    qcTypes: any[];
-    projects: any[];
+    sampleTypes: LookupOption[];
+    statuses: LookupOption[];
+    matrices: LookupOption[];
+    qcTypes: LookupOption[];
+    projects: LookupOption[];
   };
-  onSubmit: (data: any) => Promise<void>;
+  onSubmit: (data: Partial<SampleFormValues>) => Promise<void>;
   onCancel: () => void;
   /** When true, form is read-only (view mode). Overrides permission for display. */
   readOnly?: boolean;
 }
 
-const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Record<string, any> => {
-  const customAttrsSchema: Record<string, any> = {};
+const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]) => {
+  const customAttrsSchema: Record<string, Yup.AnySchema> = {};
   
   configs.forEach((config) => {
     if (!config.active) return;
     
     // Use the attribute name directly (not the full path)
     const fieldName = config.attr_name;
-    let fieldSchema: any = null;
+    let fieldSchema: Yup.AnySchema | null = null;
     
     switch (config.data_type) {
-      case 'text':
-        fieldSchema = Yup.string().nullable();
+      case 'text': {
+        let textSchema = Yup.string().nullable();
         if (config.validation_rules?.max_length) {
-          fieldSchema = fieldSchema.max(config.validation_rules.max_length);
+          textSchema = textSchema.max(config.validation_rules.max_length);
         }
         if (config.validation_rules?.min_length) {
-          fieldSchema = fieldSchema.min(config.validation_rules.min_length);
+          textSchema = textSchema.min(config.validation_rules.min_length);
         }
+        fieldSchema = textSchema;
         break;
+      }
       
-      case 'number':
-        fieldSchema = Yup.number()
+      case 'number': {
+        let numberSchema = Yup.number()
           .nullable()
           .transform((value, originalValue) => {
             // Handle empty strings
@@ -146,24 +191,26 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Reco
             return typeof value === 'number' && !isNaN(value);
           });
         if (config.validation_rules?.min !== undefined) {
-          fieldSchema = fieldSchema.min(
+          numberSchema = numberSchema.min(
             config.validation_rules.min,
             `Value must be at least ${config.validation_rules.min}`
           );
         }
         if (config.validation_rules?.max !== undefined) {
-          fieldSchema = fieldSchema.max(
+          numberSchema = numberSchema.max(
             config.validation_rules.max,
             `Value must be at most ${config.validation_rules.max}`
           );
         }
+        fieldSchema = numberSchema;
         break;
+      }
       
-      case 'date':
+      case 'date': {
         // Date values come as ISO strings, so we need to transform them
-        fieldSchema = Yup.mixed()
+        let dateSchema = Yup.mixed()
           .nullable()
-          .transform((value, originalValue) => {
+          .transform((value, _originalValue) => {
             // If it's already a Date, return it
             if (value instanceof Date) return value;
             // If it's a string (ISO format), convert to Date
@@ -178,37 +225,42 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Reco
             return value instanceof Date && !isNaN(value.getTime());
           });
         if (config.validation_rules?.min_date) {
-          fieldSchema = fieldSchema.test(
+          const minDateValue = config.validation_rules.min_date;
+          dateSchema = dateSchema.test(
             'min-date',
-            `Date must be on or after ${config.validation_rules.min_date}`,
-            function(value: any) {
+            `Date must be on or after ${minDateValue}`,
+            function(value) {
               if (!value) return true; // Allow null/undefined
-              const minDate = new Date(config.validation_rules.min_date);
-              return value >= minDate;
+              const minDate = new Date(minDateValue);
+              return (value as Date) >= minDate;
             }
           );
         }
         if (config.validation_rules?.max_date) {
-          fieldSchema = fieldSchema.test(
+          const maxDateValue = config.validation_rules.max_date;
+          dateSchema = dateSchema.test(
             'max-date',
-            `Date must be on or before ${config.validation_rules.max_date}`,
-            function(value: any) {
+            `Date must be on or before ${maxDateValue}`,
+            function(value) {
               if (!value) return true; // Allow null/undefined
-              const maxDate = new Date(config.validation_rules.max_date);
-              return value <= maxDate;
+              const maxDate = new Date(maxDateValue);
+              return (value as Date) <= maxDate;
             }
           );
         }
+        fieldSchema = dateSchema;
         break;
+      }
       
       case 'boolean':
         fieldSchema = Yup.boolean().nullable();
         break;
       
-      case 'select':
+      case 'select': {
         const options = config.validation_rules?.options || [];
         fieldSchema = Yup.string().oneOf([...options, ''], `Must be one of: ${options.join(', ')}`).nullable();
         break;
+      }
       
       default:
         fieldSchema = Yup.mixed().nullable();
@@ -257,8 +309,9 @@ const SampleForm: React.FC<SampleFormProps> = ({
         active: true,
       });
       setCustomAttributeConfigs(response.configs || []);
-    } catch (err: any) {
-      setConfigsError(err.response?.data?.detail || 'Failed to load custom fields');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setConfigsError((error.response?.data?.detail as string | undefined) || 'Failed to load custom fields');
       console.error('Error loading custom attribute configs:', err);
     } finally {
       setLoadingConfigs(false);
@@ -279,7 +332,7 @@ const SampleForm: React.FC<SampleFormProps> = ({
     ...buildCustomAttributesValidation(customAttributeConfigs),
   }), [customAttributeConfigs]);
 
-  const initialValues = {
+  const initialValues: SampleFormValues = {
     name: sample?.name || '',
     description: sample?.description || '',
     due_date: sample?.due_date || null,
@@ -293,12 +346,12 @@ const SampleForm: React.FC<SampleFormProps> = ({
     custom_attributes: sample?.custom_attributes || {},
   };
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: SampleFormValues) => {
     setLoading(true);
     setSubmitError(null);
     try {
       // Prepare update data (only include fields that are set)
-      const updateData: any = {};
+      const updateData: Partial<SampleFormValues> = {};
       if (values.name !== undefined) updateData.name = values.name;
       if (values.description !== undefined) updateData.description = values.description;
       if (values.due_date !== null && values.due_date !== undefined) updateData.due_date = values.due_date;
@@ -357,7 +410,7 @@ const SampleForm: React.FC<SampleFormProps> = ({
         validateOnChange={true}
         validateOnBlur={true}
       >
-        {({ values, errors, touched, setFieldValue, setFieldTouched, validateField, isValid }) => (
+        {({ values, errors, touched, setFieldValue, setFieldTouched, validateField }) => (
           <Form>
             <Grid container spacing={3}>
               <Grid size={12}>
@@ -369,7 +422,7 @@ const SampleForm: React.FC<SampleFormProps> = ({
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Field name="name">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Sample Name"
@@ -385,7 +438,7 @@ const SampleForm: React.FC<SampleFormProps> = ({
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Field name="description">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Description"
@@ -522,7 +575,7 @@ const SampleForm: React.FC<SampleFormProps> = ({
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Field name="temperature">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Temperature (°C)"
@@ -566,10 +619,10 @@ const SampleForm: React.FC<SampleFormProps> = ({
                   </Grid>
                   {customAttributeConfigs.map((config) => {
                     const fieldError = errors?.custom_attributes && typeof errors.custom_attributes === 'object' && !Array.isArray(errors.custom_attributes)
-                      ? (errors.custom_attributes as Record<string, any>)[config.attr_name]
+                      ? (errors.custom_attributes as Record<string, unknown>)[config.attr_name]
                       : undefined;
                     const fieldTouched = touched?.custom_attributes && typeof touched.custom_attributes === 'object' && !Array.isArray(touched.custom_attributes)
-                      ? (touched.custom_attributes as Record<string, any>)[config.attr_name]
+                      ? (touched.custom_attributes as Record<string, unknown>)[config.attr_name]
                       : false;
 
                     return (
@@ -598,7 +651,7 @@ const SampleForm: React.FC<SampleFormProps> = ({
                             setFieldTouched(fieldPath, true);
                             validateField(fieldPath);
                           }}
-                          error={fieldTouched && !!fieldError}
+                          error={Boolean(fieldTouched) && Boolean(fieldError)}
                           helperText={fieldTouched && fieldError ? String(fieldError) : config.description}
                         />
                       </Grid>

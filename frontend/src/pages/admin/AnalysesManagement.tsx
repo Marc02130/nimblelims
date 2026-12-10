@@ -55,7 +55,7 @@ interface Analysis {
 
 const AnalysesManagement: React.FC = () => {
   const navigate = useNavigate();
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [analyses, setAnalyses] = useState<Analysis[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,8 +108,9 @@ const AnalysesManagement: React.FC = () => {
       );
 
       setAnalyses(analysesWithAnalytes);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view analyses management');
       } else {
         setError(ApiService.formatError(err, 'Failed to load analyses'));
@@ -180,11 +181,12 @@ const AnalysesManagement: React.FC = () => {
       await loadAnalyses();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete analysis that is referenced in tests');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete analysis that is referenced in tests');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete analysis');
+        setError(error.response?.data?.detail || 'Failed to delete analysis');
       }
       setDeleteDialogOpen(false);
     }

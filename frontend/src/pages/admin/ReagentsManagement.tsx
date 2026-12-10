@@ -37,7 +37,19 @@ import { useUser } from '../../contexts/UserContext';
 import { apiService } from '../../services/apiService';
 
 type TabKey = 'vendors' | 'reagents' | 'sources' | 'lots';
-type Row = Record<string, any>;
+interface Row {
+  id?: string;
+  name?: string;
+  active?: boolean;
+  vendor_name?: string;
+  catalog_number?: string;
+  reagent_id?: string;
+  expired?: boolean;
+  qc_status?: string;
+  released?: boolean;
+  below_reorder_point?: boolean;
+  [key: string]: string | number | boolean | null | undefined;
+}
 
 interface Field {
   key: string;
@@ -130,10 +142,10 @@ const COLUMNS: Record<TabKey, { key: string; label: string }[]> = {
 
 const LABELS: Record<TabKey, string> = { vendors: 'vendor', reagents: 'reagent', sources: 'reagent vendor', lots: 'lot' };
 
-const cell = (value: any) => (Array.isArray(value) ? value.join(', ') || '—' : value === true ? 'Yes' : value === false ? '' : value ?? '—');
+const cell = (value: unknown): React.ReactNode => (Array.isArray(value) ? value.join(', ') || '—' : value === true ? 'Yes' : value === false ? '' : (value as React.ReactNode) ?? '—');
 
-const errorText = (err: any, fallback: string) => {
-  const detail = err?.response?.data?.detail;
+const errorText = (err: unknown, fallback: string) => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   return typeof detail === 'string' ? detail : fallback;
 };
 

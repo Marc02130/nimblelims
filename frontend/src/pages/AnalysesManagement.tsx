@@ -1,31 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Box,
-  Typography,
-  Card,
-  CardContent,
-  Alert,
-  CircularProgress,
-  TextField,
-  InputAdornment,
-  IconButton,
-  Fab,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  FormControlLabel,
-  Switch,
-  Chip,
-  Snackbar,
-  Tooltip,
-  Divider,
-  Collapse,
-  Paper,
-  Autocomplete,
-  Skeleton,
-} from '@mui/material';
+import {Box, Typography, Alert, CircularProgress, TextField, InputAdornment, IconButton, Fab, Dialog, DialogTitle, DialogContent, DialogActions, Button, FormControlLabel, Switch, Chip, Snackbar, Tooltip, Divider, Collapse, Paper, Autocomplete, Skeleton} from '@mui/material';
 import {
   Add,
   Edit,
@@ -37,7 +11,7 @@ import {
   Link as LinkIcon,
 } from '@mui/icons-material';
 import { DataGrid, GridColDef, GridActionsCellItem, GridToolbar } from '@mui/x-data-grid';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { useUser } from '../contexts/UserContext';
 import { apiService } from '../services/apiService';
@@ -63,7 +37,7 @@ interface Analysis {
   active: boolean;
   created_at: string;
   modified_at: string;
-  custom_attributes?: Record<string, any>;
+  custom_attributes?: Record<string, unknown>;
   analytes?: Analyte[];
 }
 
@@ -72,7 +46,7 @@ interface CustomAttributeConfig {
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: Record<string, unknown>;
   description?: string;
   active: boolean;
 }
@@ -84,7 +58,7 @@ interface FormValues {
   cost: number | null;
   description: string;
   active: boolean;
-  custom_attributes: Record<string, any>;
+  custom_attributes: Record<string, unknown>;
 }
 
 // Track expanded rows and their analytes
@@ -176,8 +150,9 @@ const AnalysesManagement: React.FC = () => {
         // Custom attributes may not be configured
         setCustomAttributeConfigs([]);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load analyses');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load analyses');
     } finally {
       setLoading(false);
     }
@@ -208,7 +183,7 @@ const AnalysesManagement: React.FC = () => {
         ...prev,
         [analysisId]: { loading: false, analytes: analytes || [] },
       }));
-    } catch (err: any) {
+    } catch (_err: unknown) {
       setExpandedRows(prev => ({
         ...prev,
         [analysisId]: { loading: false, analytes: [], error: 'Failed to load analytes' },
@@ -241,7 +216,7 @@ const AnalysesManagement: React.FC = () => {
       });
       const analytes = response.analytes || response || [];
       setAllAnalytes(analytes);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load analytes:', err);
       setAllAnalytes([]);
     }
@@ -266,10 +241,11 @@ const AnalysesManagement: React.FC = () => {
       const analysis = await apiService.getAnalysis(analysisId);
       setSelectedAnalysis(analysis);
       setDialogOpen(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to load analysis',
+        message: error.response?.data?.detail || 'Failed to load analysis',
         severity: 'error',
       });
     }
@@ -311,10 +287,11 @@ const AnalysesManagement: React.FC = () => {
 
       handleCloseDialog();
       loadData();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to save analysis',
+        message: error.response?.data?.detail || 'Failed to save analysis',
         severity: 'error',
       });
     } finally {
@@ -353,10 +330,11 @@ const AnalysesManagement: React.FC = () => {
       // Reload analytes for this row
       loadAnalytesForAnalysis(addingAnalytes);
       handleCancelAddAnalytes();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to link analytes',
+        message: error.response?.data?.detail || 'Failed to link analytes',
         severity: 'error',
       });
     }
@@ -379,10 +357,11 @@ const AnalysesManagement: React.FC = () => {
         message: 'Analyte unlinked successfully',
         severity: 'success',
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to unlink analyte',
+        message: error.response?.data?.detail || 'Failed to unlink analyte',
         severity: 'error',
       });
     }
@@ -496,6 +475,7 @@ const AnalysesManagement: React.FC = () => {
         if (!canManage) return [];
         return [
           <GridActionsCellItem
+            key={`edit-${params.id}`}
             icon={
               <Tooltip title="Edit analysis">
                 <Edit />
@@ -681,6 +661,7 @@ const AnalysesManagement: React.FC = () => {
                           if (!canManage) return [];
                           return [
                             <GridActionsCellItem
+                              key={`remove-${params.id}`}
                               icon={
                                 <Tooltip title="Remove from analysis">
                                   <Delete color="error" fontSize="small" />
@@ -720,7 +701,7 @@ const AnalysesManagement: React.FC = () => {
                   <Typography>No analytes linked to this analysis</Typography>
                   {canManage && (
                     <Typography variant="caption">
-                      Click "Add Analytes" to link analytes
+                      Click &quot;Add Analytes&quot; to link analytes
                     </Typography>
                   )}
                 </Box>
@@ -857,7 +838,7 @@ const AnalysesManagement: React.FC = () => {
           onSubmit={handleSubmit}
           enableReinitialize
         >
-          {({ values, errors, touched, setFieldValue, isValid, dirty }) => (
+          {({ values, setFieldValue, isValid, dirty }) => (
             <Form>
               <DialogTitle id="analysis-form-dialog-title">
                 {selectedAnalysis ? `Edit Analysis: ${selectedAnalysis.name}` : 'Create New Analysis'}
@@ -865,7 +846,7 @@ const AnalysesManagement: React.FC = () => {
               <DialogContent>
                 <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <Field name="name">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         label="Name"
@@ -878,7 +859,7 @@ const AnalysesManagement: React.FC = () => {
                   </Field>
 
                   <Field name="method">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         label="Method"
@@ -892,7 +873,7 @@ const AnalysesManagement: React.FC = () => {
 
                   <Box sx={{ display: 'flex', gap: 2 }}>
                     <Field name="turnaround_time">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           value={field.value ?? ''}
@@ -911,7 +892,7 @@ const AnalysesManagement: React.FC = () => {
                     </Field>
 
                     <Field name="cost">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           value={field.value ?? ''}
@@ -931,7 +912,7 @@ const AnalysesManagement: React.FC = () => {
                   </Box>
 
                   <Field name="description">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         label="Description"

@@ -5,7 +5,6 @@ import {
   Toolbar,
   Typography,
   IconButton,
-  Button,
   useTheme,
   useMediaQuery,
 } from '@mui/material';

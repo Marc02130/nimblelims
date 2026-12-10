@@ -14,7 +14,7 @@ import {
   Select,
   MenuItem,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../../services/apiService';
 import { isBaseUnit } from './unitBase';
@@ -89,7 +89,7 @@ const UnitFormDialog: React.FC<UnitFormDialogProps> = ({
     try {
       const types = await apiService.getListEntries('unit_types');
       setUnitTypes(types || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load unit types:', err);
     }
   };
@@ -128,8 +128,9 @@ const UnitFormDialog: React.FC<UnitFormDialogProps> = ({
         active: values.active,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save unit');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save unit');
     } finally {
       setLoading(false);
     }
@@ -173,7 +174,7 @@ const UnitFormDialog: React.FC<UnitFormDialogProps> = ({
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="name">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Unit Name"
@@ -217,7 +218,7 @@ const UnitFormDialog: React.FC<UnitFormDialogProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="multiplier">
-                      {({ field, meta, form }: any) => (
+                      {({ field, meta, form }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Multiplier"
@@ -243,7 +244,7 @@ const UnitFormDialog: React.FC<UnitFormDialogProps> = ({
 
                   <Grid size={12}>
                     <Field name="description">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Description"

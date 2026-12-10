@@ -48,7 +48,16 @@ interface DataParser {
   version_group_id: string;
   version: number;
   active: boolean;
-  parser_config: any;
+  parser_config: {
+    schema_version?: string;
+    delimiter?: string;
+    encoding?: string;
+    skip_rows?: number;
+    header_row?: number;
+    columns?: unknown;
+    well_col?: string;
+    sample_col?: string | null;
+  };
   analysis_ids: string[];
   analyses?: { analysis_id: string; is_default: boolean }[];
   created_at?: string;
@@ -90,10 +99,10 @@ const DataParsersManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [instruments, setInstruments] = useState<any[]>([]);
-  const [croSources, setCroSources] = useState<any[]>([]);
-  const [instrumentTypes, setInstrumentTypes] = useState<any[]>([]);
-  const [analyses, setAnalyses] = useState<any[]>([]);
+  const [instruments, setInstruments] = useState<Array<{ id: string; name: string }>>([]);
+  const [croSources, setCroSources] = useState<Array<{ id: string; name: string }>>([]);
+  const [instrumentTypes, setInstrumentTypes] = useState<Array<{ id: string; name: string }>>([]);
+  const [analyses, setAnalyses] = useState<Array<{ id: string; name: string }>>([]);
 
   const [viewParser, setViewParser] = useState<DataParser | null>(null);
   const [versionHistory, setVersionHistory] = useState<DataParser[]>([]);
@@ -104,7 +113,10 @@ const DataParsersManagement: React.FC = () => {
   const [editBase, setEditBase] = useState<DataParser | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [testFiles, setTestFiles] = useState<FileList | null>(null);
-  const [testResult, setTestResult] = useState<any>(null);
+  const [testResult, setTestResult] = useState<{
+    all_clean?: boolean;
+    files?: Array<{ filename?: string; ok?: boolean; row_count?: number; hard_errors?: string[] }>;
+  } | null>(null);
   const [testing, setTesting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showInactiveVersions, setShowInactiveVersions] = useState(false);
@@ -126,8 +138,9 @@ const DataParsersManagement: React.FC = () => {
       setInstrumentTypes(types || []);
       const list = Array.isArray(an) ? an : an?.analyses || [];
       setAnalyses(list);
-    } catch (e: any) {
-      setError(e.response?.data?.detail || 'Failed to load data parsers');
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load data parsers');
     } finally {
       setLoading(false);
     }
@@ -170,8 +183,9 @@ const DataParsersManagement: React.FC = () => {
     try {
       const full = await apiService.getDataParser(row.id);
       setViewParser(full);
-    } catch (e: any) {
-      setError(e.response?.data?.detail || 'Failed to load parser');
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load parser');
     }
   };
 
@@ -186,8 +200,9 @@ const DataParsersManagement: React.FC = () => {
       setVersionHistory(
         [...(list || [])].sort((a: DataParser, b: DataParser) => b.version - a.version)
       );
-    } catch (e: any) {
-      setError(e.response?.data?.detail || 'Failed to load version history');
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load version history');
     } finally {
       setHistoryLoading(false);
     }
@@ -223,8 +238,9 @@ const DataParsersManagement: React.FC = () => {
       });
       setTestFiles(null);
       setTestResult(null);
-    } catch (e: any) {
-      setError(e.response?.data?.detail || 'Failed to load parser for edit');
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load parser for edit');
     }
   };
 
@@ -252,14 +268,15 @@ const DataParsersManagement: React.FC = () => {
       } else {
         setError('Some tests have hard errors — activate will require all clean');
       }
-    } catch (e: any) {
-      const d = e.response?.data?.detail;
-      let msg = e.message || 'Test failed';
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: unknown } | string | Array<{ msg?: string; message?: string; loc?: Array<string | number> }>; message?: string } } };
+      const d = error.response?.data?.detail;
+      let msg = error.message || 'Test failed';
       if (typeof d === 'string') msg = d;
       else if (Array.isArray(d)) {
         // FastAPI validation errors
         msg = d
-          .map((x: any) => {
+          .map((x: { loc?: Array<string | number>; msg?: string }) => {
             const loc = (x.loc || []).join('.');
             return loc ? `${loc}: ${x.msg}` : x.msg || JSON.stringify(x);
           })
@@ -326,11 +343,12 @@ const DataParsersManagement: React.FC = () => {
       setDialogMode(null);
       setEditBase(null);
       await load();
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
       setError(
-        typeof e.response?.data?.detail === 'string'
-          ? e.response.data.detail
-          : e.message || 'Save failed'
+        typeof error.response?.data?.detail === 'string'
+          ? error.response.data.detail
+          : error.message || 'Save failed'
       );
     } finally {
       setSubmitting(false);
@@ -346,8 +364,9 @@ const DataParsersManagement: React.FC = () => {
         const full = await apiService.getDataParser(id);
         setViewParser(full);
       }
-    } catch (e: any) {
-      setError(e.response?.data?.detail || 'Activate failed');
+    } catch (e: unknown) {
+      const error = e as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Activate failed');
     }
   };
 
@@ -804,7 +823,7 @@ const DataParsersManagement: React.FC = () => {
                   size="small"
                   sx={{ mb: 1 }}
                 />
-                {(testResult.files || []).map((f: any, idx: number) => (
+                {(testResult.files || []).map((f, idx: number) => (
                   <Typography
                     key={`${f.filename}-${idx}`}
                     variant="body2"

@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  Box,
-  List,
-  ListItemButton,
-  ListItemText,
-  Typography,
-  Chip,
-} from '@mui/material';
+import {Box, List, ListItemButton, ListItemText, Typography} from '@mui/material';
 
 export const CATEGORIES = [
   'SIGMOID',

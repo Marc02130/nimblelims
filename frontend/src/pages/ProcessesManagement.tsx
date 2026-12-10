@@ -48,12 +48,12 @@ import { formatInstant } from '../utils/localDate';
 import { FillHeightPage, FillHeightTable } from '../components/common/FillHeightPage';
 import StartExperimentDialog from '../components/experiments/StartExperimentDialog';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
-  if (detail && typeof detail === 'object' && typeof detail.message === 'string') {
-    return detail.message;
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') {
+    return (detail as { message: string }).message;
   }
   return fallback;
 };
@@ -206,9 +206,9 @@ const ProcessesManagement: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [procRes, defRes]: any[] = await Promise.all([
-        apiService.getElnProcesses({ page: 1, size: 100, active: true }),
-        apiService.getElnProcessDefinitions({ page: 1, size: 100, active: true }),
+      const [procRes, defRes] = await Promise.all([
+        apiService.getElnProcesses({ page: 1, size: 100, active: true }) as Promise<{ processes?: ProcessListItem[] }>,
+        apiService.getElnProcessDefinitions({ page: 1, size: 100, active: true }) as Promise<{ definitions?: DefinitionListItem[] }>,
       ]);
       setProcesses(procRes?.processes ?? []);
       setDefinitions(defRes?.definitions ?? []);
@@ -223,12 +223,12 @@ const ProcessesManagement: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res: any = await apiService.getElnProcess(id);
+      const res = (await apiService.getElnProcess(id)) as ProcessDetail;
       setDetail(res);
       setDefDetail(null);
       if (res.process_definition_id) {
         try {
-          const d: any = await apiService.getElnProcessDefinition(res.process_definition_id);
+          const d = (await apiService.getElnProcessDefinition(res.process_definition_id)) as DefinitionDetail;
           setDefDetail(d);
         } catch {
           /* definition may be inaccessible */
@@ -245,15 +245,15 @@ const ProcessesManagement: React.FC = () => {
   useEffect(() => {
     apiService
       .getExperimentTemplates({ page: 1, size: 500, active: true })
-      .then((res: any) => setTemplates(res?.templates ?? []))
+      .then((res: { templates?: { id: string; name: string }[] }) => setTemplates(res?.templates ?? []))
       .catch(() => {});
     apiService
       .getAnalyses({ size: 200, active: true })
-      .then((res: any) => setAnalyses(ApiService.unwrapAnalysesList(res)))
+      .then((res: unknown) => setAnalyses(ApiService.unwrapAnalysesList(res) as { id: string; name: string }[]))
       .catch(() => {});
     apiService
       .getListEntries('sample_types')
-      .then((res: any) => setSampleTypes(Array.isArray(res) ? res : []))
+      .then((res: unknown) => setSampleTypes(Array.isArray(res) ? (res as { id: string; name: string }[]) : []))
       .catch(() => {});
   }, []);
 
@@ -271,7 +271,7 @@ const ProcessesManagement: React.FC = () => {
     if (!createName.trim()) return;
     setCreating(true);
     try {
-      let res: any;
+      let res: { id: string };
       if (createDefinitionId) {
         res = await apiService.instantiateFromElnProcessDefinition(createDefinitionId, {
           name: createName.trim(),
@@ -325,11 +325,11 @@ const ProcessesManagement: React.FC = () => {
             ? analyses.find((a) => a.id === s.analysis_id)?.name
             : templates.find((t) => t.id === s.experiment_template_id)?.name),
       }));
-      const created: any = await apiService.createElnProcessDefinition({
+      const created = (await apiService.createElnProcessDefinition({
         name: defName.trim(),
         description: defDesc || undefined,
         steps: steps.length ? steps : undefined,
-      });
+      })) as { id: string; steps?: { id: string }[] };
       const createdSteps = created?.steps || [];
       for (let i = 0; i < createdSteps.length; i += 1) {
         const types = draft[i]?.sample_type_ids || [];
@@ -355,9 +355,9 @@ const ProcessesManagement: React.FC = () => {
     if (!startDefId) return;
     setCreating(true);
     try {
-      const res: any = await apiService.instantiateFromElnProcessDefinition(startDefId, {
+      const res = (await apiService.instantiateFromElnProcessDefinition(startDefId, {
         name: startInstanceName.trim() || undefined,
-      });
+      })) as { id: string };
       setShowStartFromDef(false);
       setStartDefId('');
       setStartInstanceName('');
@@ -399,9 +399,9 @@ const ProcessesManagement: React.FC = () => {
       return;
     }
     try {
-      const res: any = await apiService.startElnProcessStep(routeId, step.id, {
+      const res = (await apiService.startElnProcessStep(routeId, step.id, {
         force_new: forceNew,
-      });
+      })) as { warning?: string };
       if (res.warning) setInfo(res.warning);
       else setInfo(step.step_kind === 'lims_run' ? 'LimsRun started' : 'Experiment created');
       await loadDetail(routeId);
@@ -459,7 +459,7 @@ const ProcessesManagement: React.FC = () => {
   const handleAdvance = async (sampleId: string) => {
     if (!routeId) return;
     try {
-      const res: any = await apiService.advanceElnProcessSample(routeId, sampleId);
+      const res = (await apiService.advanceElnProcessSample(routeId, sampleId)) as { warning?: string };
       if (res.warning) {
         setInfo(res.warning);
       }

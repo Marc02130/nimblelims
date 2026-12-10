@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import ContainerTypesManagement from '../pages/admin/ContainerTypesManagement';
 import { UserProvider } from '../contexts/UserContext';
@@ -318,8 +318,10 @@ describe('ContainerTypesManagement', () => {
 
   test('handles delete error when type is in use', async () => {
     const { apiService } = require('../services/apiService');
-    const error = new Error('Cannot delete');
-    (error as any).response = {
+    const error = new Error('Cannot delete') as Error & {
+      response?: { status: number; data?: unknown };
+    };
+    error.response = {
       status: 400,
       data: { detail: 'Container type is referenced by existing containers' },
     };

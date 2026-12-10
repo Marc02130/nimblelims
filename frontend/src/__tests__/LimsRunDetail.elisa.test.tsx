@@ -17,16 +17,16 @@ const mockSubstituteLimsRunInstrumentType = jest.fn();
 
 jest.mock('../services/apiService', () => ({
   apiService: {
-    getLimsRun: (...args: any[]) => mockGetLimsRun(...args),
-    getAnalyses: (...args: any[]) => mockGetAnalyses(...args),
-    getLimsRunData: (...args: any[]) => mockGetLimsRunData(...args),
-    getDataParsers: (...args: any[]) => mockGetDataParsers(...args),
-    importLimsRunFile: (...args: any[]) => mockImportLimsRunFile(...args),
-    failLimsRun: (...args: any[]) => mockFailLimsRun(...args),
-    createLimsRunRerun: (...args: any[]) => mockCreateLimsRunRerun(...args),
-    getLimsRunValueChoices: (...args: any[]) => mockGetLimsRunValueChoices(...args),
-    getInstrumentTypes: (...args: any[]) => mockGetInstrumentTypes(...args),
-    substituteLimsRunInstrumentType: (...args: any[]) =>
+    getLimsRun: (...args: unknown[]) => mockGetLimsRun(...args),
+    getAnalyses: (...args: unknown[]) => mockGetAnalyses(...args),
+    getLimsRunData: (...args: unknown[]) => mockGetLimsRunData(...args),
+    getDataParsers: (...args: unknown[]) => mockGetDataParsers(...args),
+    importLimsRunFile: (...args: unknown[]) => mockImportLimsRunFile(...args),
+    failLimsRun: (...args: unknown[]) => mockFailLimsRun(...args),
+    createLimsRunRerun: (...args: unknown[]) => mockCreateLimsRunRerun(...args),
+    getLimsRunValueChoices: (...args: unknown[]) => mockGetLimsRunValueChoices(...args),
+    getInstrumentTypes: (...args: unknown[]) => mockGetInstrumentTypes(...args),
+    substituteLimsRunInstrumentType: (...args: unknown[]) =>
       mockSubstituteLimsRunInstrumentType(...args),
     acceptLimsRunValue: jest.fn(),
     updateLimsRun: jest.fn(),

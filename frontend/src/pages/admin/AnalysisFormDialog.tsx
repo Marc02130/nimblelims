@@ -17,7 +17,7 @@ import {
   Chip,
   OutlinedInput,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../../services/apiService';
 
@@ -97,8 +97,9 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
       setLoadingAnalytes(true);
       const analytes = await apiService.getAnalytes();
       setAllAnalytes(analytes || []);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load analytes');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load analytes');
     } finally {
       setLoadingAnalytes(false);
     }
@@ -109,7 +110,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
     try {
       const analysisAnalytes = await apiService.getAnalysisAnalytes(analysis.id);
       setSelectedAnalyteIds(analysisAnalytes.map((a: Analyte) => a.id));
-    } catch (err: any) {
+    } catch (_err: unknown) {
       // If endpoint doesn't exist yet, use analytes from analysis object if available
       if (analysis.analytes) {
         setSelectedAnalyteIds(analysis.analytes.map((a) => a.id));
@@ -156,8 +157,9 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
         analyte_ids: selectedAnalyteIds,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save analysis');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save analysis');
     } finally {
       setLoading(false);
     }
@@ -171,7 +173,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ values, errors, touched, setFieldValue, isValid }) => (
+        {({ setFieldValue, isValid }) => (
           <Form>
             <DialogTitle>{isEdit ? 'Edit Analysis' : 'Create New Analysis'}</DialogTitle>
             <DialogContent>
@@ -183,7 +185,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
 
               <Box sx={{ pt: 2 }}>
                 <Field name="name">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Analysis Name"
@@ -197,7 +199,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
                 </Field>
 
                 <Field name="description">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Description"
@@ -212,7 +214,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
                 </Field>
 
                 <Field name="method">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Method"
@@ -226,7 +228,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
 
                 <Box sx={{ display: 'flex', gap: 2 }}>
                   <Field name="turnaround_time">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         value={field.value ?? ''}
@@ -246,7 +248,7 @@ const AnalysisFormDialog: React.FC<AnalysisFormDialogProps> = ({
                   </Field>
 
                   <Field name="cost">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         value={field.value ?? ''}

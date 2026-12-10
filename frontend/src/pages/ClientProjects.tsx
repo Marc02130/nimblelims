@@ -50,7 +50,7 @@ interface ClientProject {
 }
 
 const ClientProjects: React.FC = () => {
-  const { user, hasPermission, isSystemClient, isAdmin } = useUser();
+  const { user, hasPermission } = useUser();
   const [clientProjects, setClientProjects] = useState<ClientProject[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,7 +80,7 @@ const ClientProjects: React.FC = () => {
       const clientsData = await apiService.getClients();
       const list = Array.isArray(clientsData) ? clientsData : (clientsData?.clients ?? []);
       setClients(Array.isArray(list) ? list : []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load clients:', err);
     }
   };
@@ -118,13 +118,14 @@ const ClientProjects: React.FC = () => {
           : [];
       setClientProjects(list);
       setTotal(response?.total ?? list.length);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('Access denied: You do not have permission to view these client projects. Client users can only view client projects for their own client.');
-      } else if (err.response?.status === 404) {
+      } else if (error.response?.status === 404) {
         setError('No client projects found. This may be due to access restrictions.');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load client projects');
+        setError(error.response?.data?.detail || 'Failed to load client projects');
       }
     } finally {
       setLoading(false);
@@ -180,8 +181,9 @@ const ClientProjects: React.FC = () => {
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
       await loadClientProjects();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete client project');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete client project');
     }
   };
 
@@ -394,7 +396,7 @@ const ClientProjects: React.FC = () => {
         <DialogTitle>Delete Client Project</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to delete "{deleteTarget?.name}"? This action cannot be undone.
+            Are you sure you want to delete &quot;{deleteTarget?.name}&quot;? This action cannot be undone.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

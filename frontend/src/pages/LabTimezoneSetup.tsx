@@ -9,7 +9,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { useUser } from '../contexts/UserContext';
 
@@ -28,14 +28,15 @@ const LabTimezoneSetup: React.FC = () => {
     try {
       await saveLabTimezone(values.timezone.trim());
       setLoading(false);
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error?.response?.data?.detail;
       if (typeof detail === 'string') {
         setError(detail);
       } else if (detail?.message) {
         setError(detail.message);
       } else {
-        setError(err?.message || 'Failed to save the lab timezone');
+        setError(error?.message || 'Failed to save the lab timezone');
       }
       setLoading(false);
     }
@@ -74,7 +75,7 @@ const LabTimezoneSetup: React.FC = () => {
             {({ isValid, dirty }) => (
               <Form>
                 <Field name="timezone">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="IANA timezone"

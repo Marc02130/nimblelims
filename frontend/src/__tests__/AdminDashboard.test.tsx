@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import AdminDashboard from '../pages/AdminDashboard';
 import { UserProvider } from '../contexts/UserContext';
@@ -37,14 +37,6 @@ const mockAdminUser = {
   email: 'admin@example.com',
   role: 'Administrator',
   permissions: ['config:edit', 'sample:read'],
-};
-
-const mockNonAdminUser = {
-  id: '2',
-  username: 'user',
-  email: 'user@example.com',
-  role: 'Lab Technician',
-  permissions: ['sample:read'],
 };
 
 const mockLists = [
@@ -107,7 +99,6 @@ const renderWithProviders = (
 
 // Helper to mock user context
 const mockUserContext = (user: typeof mockAdminUser) => {
-  const { useUser } = require('../contexts/UserContext');
   jest.spyOn(require('../contexts/UserContext'), 'useUser').mockReturnValue({
     user,
     loading: false,
@@ -230,8 +221,10 @@ describe('AdminDashboard', () => {
 
   test('handles 403 error by redirecting', async () => {
     const { apiService } = require('../services/apiService');
-    const error = new Error('Forbidden');
-    (error as any).response = { status: 403 };
+    const error = new Error('Forbidden') as Error & {
+      response?: { status: number; data?: unknown };
+    };
+    error.response = { status: 403 };
     apiService.getLists.mockRejectedValue(error);
 
     mockUserContext(mockAdminUser);

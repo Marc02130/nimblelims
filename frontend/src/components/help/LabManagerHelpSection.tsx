@@ -37,8 +37,9 @@ const LabManagerHelpSection: React.FC = () => {
         // Handle both array and paginated response
         const entries = response.help_entries || response || [];
         setHelpEntries(entries);
-      } catch (err: any) {
-        setError(err.response?.data?.detail || 'Failed to load help content');
+      } catch (err: unknown) {
+        const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+        setError((error.response?.data?.detail as string | undefined) || 'Failed to load help content');
       } finally {
         setLoading(false);
       }

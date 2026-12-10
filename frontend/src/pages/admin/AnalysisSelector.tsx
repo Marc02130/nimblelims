@@ -1,19 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Typography,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  TextField,
-  Checkbox,
-  FormControlLabel,
-  IconButton,
-  Paper,
-  Chip,
-  Button,
-} from '@mui/material';
+import {Box, Typography, FormControl, InputLabel, Select, MenuItem, TextField, Checkbox, FormControlLabel, IconButton, Paper, Button} from '@mui/material';
 import {
   DragIndicator,
   Delete,
@@ -66,7 +52,7 @@ const AnalysisSelector: React.FC<AnalysisSelectorProps> = ({
       setLoading(true);
       const response = await apiService.getAnalyses({ page: 1, size: 500 });
       setAllAnalyses(ApiService.unwrapAnalysesList(response));
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load analyses:', err);
     } finally {
       setLoading(false);
@@ -148,16 +134,6 @@ const AnalysisSelector: React.FC<AnalysisSelectorProps> = ({
     onChange(updated);
   };
 
-  const handleMoveDown = (index: number) => {
-    if (index === selectedAnalyses.length - 1) return;
-    const updated = [...selectedAnalyses];
-    [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
-    updated.forEach((a, i) => {
-      a.sequence = i + 1;
-    });
-    onChange(updated);
-  };
-
   return (
     <Box>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
@@ -183,7 +159,7 @@ const AnalysisSelector: React.FC<AnalysisSelectorProps> = ({
       {selectedAnalyses.length === 0 ? (
         <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
           <Typography variant="body2" color="textSecondary">
-            No analyses selected. Click "Add Analysis" to add analyses to this battery.
+            No analyses selected. Click &quot;Add Analysis&quot; to add analyses to this battery.
           </Typography>
         </Paper>
       ) : (
@@ -191,7 +167,6 @@ const AnalysisSelector: React.FC<AnalysisSelectorProps> = ({
           {selectedAnalyses
             .sort((a, b) => a.sequence - b.sequence)
             .map((batteryAnalysis, index) => {
-              const analysis = allAnalyses.find(a => a.id === batteryAnalysis.analysis_id);
               return (
                 <Paper
                   key={batteryAnalysis.analysis_id}

@@ -11,7 +11,7 @@ import {
   FormControlLabel,
   Checkbox,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 
 interface EntryFormDialogProps {
@@ -73,8 +73,9 @@ const EntryFormDialog: React.FC<EntryFormDialogProps> = ({
         active: values.active,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save entry');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save entry');
     } finally {
       setLoading(false);
     }
@@ -88,7 +89,7 @@ const EntryFormDialog: React.FC<EntryFormDialogProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ errors, touched, isValid }) => (
+        {({ isValid }) => (
           <Form>
             <DialogTitle>
               {isEdit ? 'Edit Entry' : 'Create New Entry'}
@@ -105,7 +106,7 @@ const EntryFormDialog: React.FC<EntryFormDialogProps> = ({
 
               <Box sx={{ pt: 2 }}>
                 <Field name="name">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Entry Name"
@@ -119,7 +120,7 @@ const EntryFormDialog: React.FC<EntryFormDialogProps> = ({
                 </Field>
 
                 <Field name="description">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Description"
@@ -134,7 +135,7 @@ const EntryFormDialog: React.FC<EntryFormDialogProps> = ({
                 </Field>
 
                 <Field name="active">
-                  {({ field }: any) => (
+                  {({ field }: FieldProps) => (
                     <FormControlLabel
                       control={
                         <Checkbox

@@ -316,8 +316,10 @@ describe('ClientsManagement', () => {
 
   test('handles delete error when client has active users', async () => {
     const { apiService } = require('../services/apiService');
-    const error = new Error('Cannot delete');
-    (error as any).response = {
+    const error = new Error('Cannot delete') as Error & {
+      response?: { status: number; data?: unknown };
+    };
+    error.response = {
       status: 400,
       data: { detail: 'Cannot delete client: 2 active user(s) are assigned to this client' },
     };

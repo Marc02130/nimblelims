@@ -51,13 +51,17 @@ import {
   hasAliquotPair,
 } from './aliquotPair';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (detail && typeof detail === 'object' && typeof detail.message === 'string') {
-    return detail.message;
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: string }).message === 'string') {
+    return (detail as { message?: string }).message as string;
   }
-  if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0] as { msg?: string } | undefined;
+    return first?.msg || fallback;
+  }
   return fallback;
 };
 
@@ -188,7 +192,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, any>>({});
+  const [drafts, setDrafts] = useState<Record<string, unknown>>({});
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [instantiating, setInstantiating] = useState(false);
@@ -200,7 +204,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
     [sampleExecutions],
   );
 
-  const valueFromRow = (v: EntryValue | undefined, dataType: string): any => {
+  const valueFromRow = (v: EntryValue | undefined, dataType: string): string | number | boolean => {
     if (!v) return dataType === 'boolean' ? false : '';
     switch (dataType) {
       case 'number':
@@ -218,7 +222,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
   };
 
   const buildDraftsFromEntries = (list: Entry[], fmap: Record<string, FieldDef>) => {
-    const next: Record<string, any> = {};
+    const next: Record<string, unknown> = {};
     const rowsMap: Record<string, string[]> = {};
 
     for (const entry of list) {
@@ -337,7 +341,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
         : listsRes?.lists ?? [];
       const entriesByListId: Record<string, ListOption[]> = {};
       for (const l of lists) {
-        entriesByListId[l.id] = (l.entries || []).map((o: any) => ({
+        entriesByListId[l.id] = (l.entries || []).map((o) => ({
           id: o.id,
           name: o.name,
         }));
@@ -368,7 +372,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
     entryId: string,
     fieldId: string,
     opts: { sampleId?: string | null; rowKey?: string | null },
-    val: any,
+    val: string | number | boolean,
   ) => {
     const key = draftKey(fieldId, opts);
     setDrafts((d) => ({ ...d, [key]: val }));
@@ -413,10 +417,20 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
   const toUpsertPayload = (
     fieldId: string,
     dataType: string,
-    raw: any,
+    raw: unknown,
     opts: { sampleId?: string | null; rowKey?: string | null },
   ) => {
-    const base: any = {
+    const base: {
+      field_definition_id: string;
+      apply_write_back: boolean;
+      sample_id?: string | null;
+      row_key?: string | null;
+      value_text?: string | null;
+      value_number?: number | null;
+      value_list_entry_id?: string | null;
+      value_date?: string | null;
+      value_boolean?: boolean | null;
+    } = {
       field_definition_id: fieldId,
       apply_write_back: false,
     };
@@ -441,10 +455,10 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
         break;
       case 'list':
       case 'lookup':
-        base.value_list_entry_id = raw;
+        base.value_list_entry_id = raw as string;
         break;
       case 'date':
-        base.value_date = raw;
+        base.value_date = raw as string;
         break;
       default:
         base.value_text = String(raw);
@@ -452,9 +466,9 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
     return base;
   };
 
-  const collectValues = (entry: Entry): any[] => {
+  const collectValues = (entry: Entry): ReturnType<typeof toUpsertPayload>[] => {
     const links = (entry.field_definition_links || []).filter((l) => l.visible !== false);
-    const values: any[] = [];
+    const values: ReturnType<typeof toUpsertPayload>[] = [];
 
     if (isSampleScoped(entry.entry_type)) {
       for (const link of links) {
@@ -506,7 +520,10 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
         setError('No fields to save on this entry.');
         return;
       }
-      await apiService.upsertEntryValues(entry.id, values);
+      await apiService.upsertEntryValues(
+        entry.id,
+        values as Parameters<typeof apiService.upsertEntryValues>[1],
+      );
       setDirty((d) => ({ ...d, [entry.id]: false }));
       setSuccess(`Saved “${entry.name}” (draft — use Submit to write back to samples)`);
       await load();
@@ -525,10 +542,13 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
       if (dirty[entry.id] && isWritableEntry(entry.entry_type)) {
         const values = collectValues(entry);
         if (values.length > 0) {
-          await apiService.upsertEntryValues(entry.id, values);
+          await apiService.upsertEntryValues(
+        entry.id,
+        values as Parameters<typeof apiService.upsertEntryValues>[1],
+      );
         }
       }
-      const res: any = await apiService.submitEntry(entry.id);
+      const res = await apiService.submitEntry(entry.id);
       const n = res?.write_backs_applied ?? 0;
       setDirty((d) => ({ ...d, [entry.id]: false }));
       setSuccess(
@@ -570,7 +590,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
     setInstantiating(true);
     setError(null);
     try {
-      const res: any = await apiService.instantiateExperimentEntries(experimentId, {
+      const res = await apiService.instantiateExperimentEntries(experimentId, {
         skip_if_exists: true,
       });
       const n = res?.total ?? res?.entries?.length ?? 0;
@@ -616,7 +636,7 @@ const EntryCapturePanel: React.FC<EntryCapturePanelProps> = ({
           <Select
             displayEmpty
             value={val || ''}
-            onChange={(e) => setDraft(entry.id, link.field_definition_id, opts, e.target.value)}
+            onChange={(e) => setDraft(entry.id, link.field_definition_id, opts, e.target.value as string)}
           >
             <MenuItem value="">
               <em>—</em>

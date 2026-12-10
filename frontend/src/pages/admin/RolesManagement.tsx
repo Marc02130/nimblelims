@@ -49,7 +49,7 @@ interface Role {
 }
 
 const RolesManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,11 +94,12 @@ const RolesManagement: React.FC = () => {
       );
       
       setRoles(rolesWithPermissions);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view roles management');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load roles');
+        setError(error.response?.data?.detail || 'Failed to load roles');
       }
     } finally {
       setLoading(false);
@@ -159,11 +160,12 @@ const RolesManagement: React.FC = () => {
       await loadRoles();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete role that is assigned to users');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete role that is assigned to users');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete role');
+        setError(error.response?.data?.detail || 'Failed to delete role');
       }
       setDeleteDialogOpen(false);
     }

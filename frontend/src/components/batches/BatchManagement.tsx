@@ -5,10 +5,6 @@ import {
   CardContent,
   Typography,
   Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Alert,
   CircularProgress,
   Tabs,
@@ -40,7 +36,12 @@ interface Batch {
   start_date: string;
   end_date: string;
   created_at: string;
-  containers?: any[];
+  containers?: Array<{
+    batch_id: string;
+    container_id: string;
+    position?: string;
+    notes?: string;
+  }>;
 }
 
 interface BatchManagementProps {
@@ -51,11 +52,11 @@ const BatchManagement: React.FC<BatchManagementProps> = ({ onBack }) => {
   const { hasPermission } = useUser();
   const [view, setView] = useState<'list' | 'create' | 'edit' | 'details'>('list');
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const [_batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
-  const [listEntries, setListEntries] = useState<any>({});
+  const [listEntries, setListEntries] = useState<Record<string, { id: string; name: string }[]>>({});
   const [workflowTemplates, setWorkflowTemplates] = useState<{ id: string; name: string }[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [applyTemplateLoading, setApplyTemplateLoading] = useState(false);
@@ -102,8 +103,9 @@ const BatchManagement: React.FC<BatchManagementProps> = ({ onBack }) => {
       setApplyTemplateSuccess('Workflow executed successfully.');
       setSelectedTemplateId('');
       await handleViewBatch(selectedBatch.id);
-    } catch (err: any) {
-      setApplyTemplateError(err.response?.data?.detail || err.message || 'Failed to execute workflow');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setApplyTemplateError((error.response?.data?.detail as string | undefined) || error.message || 'Failed to execute workflow');
     } finally {
       setApplyTemplateLoading(false);
     }
@@ -111,12 +113,12 @@ const BatchManagement: React.FC<BatchManagementProps> = ({ onBack }) => {
 
   const getTypeName = (typeId: string) => {
     if (!typeId) return 'Not set';
-    return listEntries.batch_types?.find((t: any) => t.id === typeId)?.name || typeId;
+    return listEntries.batch_types?.find((t) => t.id === typeId)?.name || typeId;
   };
 
   const getStatusName = (statusId: string) => {
     if (!statusId) return 'Not set';
-    return listEntries.batch_statuses?.find((s: any) => s.id === statusId)?.name || statusId;
+    return listEntries.batch_statuses?.find((s) => s.id === statusId)?.name || statusId;
   };
 
   const handleCreateBatch = () => {
@@ -135,8 +137,9 @@ const BatchManagement: React.FC<BatchManagementProps> = ({ onBack }) => {
       const batch = await apiService.getBatch(batchId);
       setSelectedBatch(batch);
       setView('details');
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load batch details');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to load batch details');
     } finally {
       setLoading(false);
     }
@@ -302,9 +305,9 @@ const BatchManagement: React.FC<BatchManagementProps> = ({ onBack }) => {
             {activeTab === 0 && (
               <ContainerGrid
                 batchId={selectedBatch.id}
-                containers={selectedBatch.containers || []}
+                containers={(selectedBatch.containers || []) as unknown as React.ComponentProps<typeof ContainerGrid>['containers']}
                 onContainersChange={(updatedContainers) => {
-                  setSelectedBatch(prev => prev ? { ...prev, containers: updatedContainers } : null);
+                  setSelectedBatch(prev => prev ? { ...prev, containers: updatedContainers as unknown as Batch['containers'] } : null);
                 }}
               />
             )}

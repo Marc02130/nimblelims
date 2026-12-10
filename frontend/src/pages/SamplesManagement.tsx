@@ -134,7 +134,7 @@ const SamplesManagement: React.FC = () => {
     setJourneyLoading(true);
     apiService
       .getSampleJourney(selectedSample.id)
-      .then((res: any) => {
+      .then((res: { processes?: JourneyItem[] }) => {
         if (!cancelled) setJourney(res?.processes ?? []);
       })
       .catch(() => {
@@ -146,7 +146,7 @@ const SamplesManagement: React.FC = () => {
     setAskedForLoading(true);
     apiService
       .getAskedFor({ sample_id: selectedSample.id })
-      .then((res: any) => {
+      .then((res: { items?: { id: string; analysis_name?: string; tat_days: number; status: string }[] }) => {
         if (!cancelled) setAskedForRows(Array.isArray(res?.items) ? res.items : []);
       })
       .catch(() => {
@@ -215,14 +215,26 @@ const SamplesManagement: React.FC = () => {
           : [];
 
       // Enrich samples with names for display
-      const enrichedSamples = samplesData.map((sample: any) => ({
+      const enrichedSamples = samplesData.map((sample: {
+        id: string;
+        name: string;
+        description?: string;
+        status: string;
+        sample_type: string;
+        matrix?: string;
+        project_id: string;
+        due_date?: string;
+        received_date?: string;
+        created_at: string;
+        modified_at?: string;
+      }) => ({
         ...sample,
-        status_name: statuses.find((s: any) => s.id === sample.status)?.name || 'Unknown',
-        sample_type_name: sampleTypes.find((t: any) => t.id === sample.sample_type)?.name || 'Unknown',
+        status_name: statuses.find((s: { id: string; name: string }) => s.id === sample.status)?.name || 'Unknown',
+        sample_type_name: sampleTypes.find((t: { id: string; name: string }) => t.id === sample.sample_type)?.name || 'Unknown',
         matrix_name: sample.matrix
-          ? (matrices.find((m: any) => m.id === sample.matrix)?.name || 'Unknown')
+          ? (matrices.find((m: { id: string; name: string }) => m.id === sample.matrix)?.name || 'Unknown')
           : '—',
-        project_name: projects.find((p: any) => p.id === sample.project_id)?.name || 'Unknown',
+        project_name: projects.find((p: { id: string; name: string }) => p.id === sample.project_id)?.name || 'Unknown',
       }));
 
       setSamples(enrichedSamples);
@@ -240,10 +252,11 @@ const SamplesManagement: React.FC = () => {
           // Sample may not exist or no access; ignore
         }
       }
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      if (error.response?.status === 403) {
         setError('Access denied: You do not have permission to view these samples. Client users can only view samples from their own client\'s projects.');
-      } else if (err.response?.status === 404) {
+      } else if (error.response?.status === 404) {
         setError('No samples found. This may be due to access restrictions.');
       } else {
         setError(apiErrorText(err, 'Failed to load samples'));
@@ -260,7 +273,7 @@ const SamplesManagement: React.FC = () => {
       setSelectedSample(sample);
       setViewMode(true);
       setShowForm(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to load sample'));
     }
   };
@@ -272,12 +285,12 @@ const SamplesManagement: React.FC = () => {
       setSelectedSample(sample);
       setViewMode(false);
       setShowForm(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to load sample'));
     }
   };
 
-  const handleUpdateSample = async (sampleData: any) => {
+  const handleUpdateSample = async (sampleData: unknown) => {
     if (!selectedSample) return;
     // The open form renders the refusal. Setting the page alert as well showed
     // the same sentence twice.
@@ -297,15 +310,18 @@ const SamplesManagement: React.FC = () => {
     setAssignToFirstStep(true);
     setAssignOpen(true);
     try {
-      const res: any = await apiService.getElnProcesses({ active: true, page: 1, size: 100 });
+      const res = (await apiService.getElnProcesses({ active: true, page: 1, size: 100 })) as {
+        items?: { id: string; name: string; sample_count?: number }[];
+        processes?: { id: string; name: string; sample_count?: number }[];
+      };
       const items = res?.items ?? res?.processes ?? (Array.isArray(res) ? res : []);
       setProcesses(
-        items.map((p: any) => ({
+        items.map((p: { id: string; name: string; sample_count?: number }) => ({
           id: p.id,
           name: p.name + (p.sample_count != null ? ` (${p.sample_count} samples)` : ''),
         })),
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       setAssignError(apiErrorText(err, 'Failed to load processes'));
       setProcesses([]);
     }
@@ -325,7 +341,7 @@ const SamplesManagement: React.FC = () => {
       setAssignSuccess(
         `Assigned ${selectedIds.length} sample${selectedIds.length === 1 ? '' : 's'} to the process`,
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       setAssignError(
         apiErrorText(err, 'Failed to assign samples (they may already be on this process)'),
       );
@@ -375,6 +391,7 @@ const SamplesManagement: React.FC = () => {
       width: 150,
       getActions: (params) => [
         <GridActionsCellItem
+          key={`view-${params.id}`}
           icon={
             <Tooltip title="View sample">
               <VisibilityIcon />
@@ -385,6 +402,7 @@ const SamplesManagement: React.FC = () => {
           aria-label={`View sample ${params.row.name}`}
         />,
         <GridActionsCellItem
+          key={`edit-${params.id}`}
           icon={
             <Tooltip title="Edit sample">
               <EditIcon />

@@ -11,21 +11,49 @@ import {
   Typography,
   Divider,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 
+interface NamedOption {
+  id: string;
+  name: string;
+  type_name?: string;
+  material?: string;
+  dimensions?: string;
+}
+
+interface ContainerRecord {
+  name?: string;
+  type_id?: string;
+  concentration?: number | null;
+  amount?: number | null;
+  concentration_units?: string | null;
+  amount_units?: string | null;
+  parent_container_id?: string | null;
+}
+
+interface ContainerFormValues {
+  name: string;
+  type_id: string;
+  concentration: number | null;
+  amount: number | null;
+  concentration_units: string | null;
+  amount_units: string | null;
+  parent_container_id: string;
+}
+
 interface ContainerFormProps {
-  container?: any;
+  container?: ContainerRecord | null;
   lookupData: {
-    containerTypes: any[];
-    units: any[];
+    containerTypes: NamedOption[];
+    units: NamedOption[];
   };
-  onSubmit: (data: any) => void;
+  onSubmit: (data: ContainerFormValues | Partial<ContainerFormValues>) => void;
   onCancel: () => void;
 }
 
 const getValidationSchema = (isEditMode: boolean) => {
-  const baseSchema: any = {
+  const baseSchema: Record<string, Yup.AnySchema> = {
     name: Yup.string().min(1, 'Container name is required').max(255, 'Name must be less than 255 characters'),
     type_id: isEditMode ? Yup.string().nullable() : Yup.string().required('Container type is required'),
     concentration: Yup.number().nullable().min(0, 'Concentration must be positive or zero'),
@@ -55,11 +83,11 @@ const ContainerForm: React.FC<ContainerFormProps> = ({
     parent_container_id: container?.parent_container_id || '',
   };
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: ContainerFormValues) => {
     setLoading(true);
     try {
       // Prepare update data (only include fields that are set)
-      const updateData: any = {};
+      const updateData: Partial<ContainerFormValues> = {};
       if (values.name !== undefined) updateData.name = values.name;
       if (values.type_id) updateData.type_id = values.type_id;
       if (values.concentration !== null && values.concentration !== undefined) {
@@ -73,9 +101,6 @@ const ContainerForm: React.FC<ContainerFormProps> = ({
       if (values.parent_container_id) updateData.parent_container_id = values.parent_container_id;
 
       await onSubmit(isEditMode ? updateData : values);
-    } catch (error) {
-      // Error handling is done in parent component
-      throw error;
     } finally {
       setLoading(false);
     }
@@ -94,7 +119,7 @@ const ContainerForm: React.FC<ContainerFormProps> = ({
             <Grid container spacing={3}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Field name="name">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Container Name"
@@ -134,7 +159,7 @@ const ContainerForm: React.FC<ContainerFormProps> = ({
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Field name="concentration">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Concentration"
@@ -169,7 +194,7 @@ const ContainerForm: React.FC<ContainerFormProps> = ({
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Field name="amount">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Amount"

@@ -29,10 +29,14 @@ import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArro
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { apiService } from '../../services/apiService';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0] as { msg?: string } | undefined;
+    return first?.msg || fallback;
+  }
   return fallback;
 };
 
@@ -91,8 +95,8 @@ const StartExperimentDialog: React.FC<StartExperimentDialogProps> = ({
     try {
       let rows: EligibleSample[] = [];
       if (processId && stepId) {
-        const res: any = await apiService.getElnProcessStepEligibleSamples(processId, stepId);
-        rows = (res?.samples || []).map((r: any) => ({
+        const res = await apiService.getElnProcessStepEligibleSamples(processId, stepId);
+        rows = (res?.samples || []).map((r: EligibleSample) => ({
           sample_id: r.sample_id,
           client_sample_id: r.client_sample_id,
           sample_name: r.sample_name,
@@ -102,8 +106,8 @@ const StartExperimentDialog: React.FC<StartExperimentDialogProps> = ({
           ineligible_reason: r.ineligible_reason,
         }));
       } else {
-        const res: any = await apiService.getCohortEligibleSamples();
-        rows = (res?.samples || []).map((r: any) => ({
+        const res = await apiService.getCohortEligibleSamples();
+        rows = (res?.samples || []).map((r: EligibleSample) => ({
           sample_id: r.sample_id,
           client_sample_id: r.client_sample_id,
           sample_name: r.sample_name,
@@ -197,15 +201,15 @@ const StartExperimentDialog: React.FC<StartExperimentDialogProps> = ({
     setScanning(true);
     setError(null);
     try {
-      const res: any = await apiService.resolveExperimentScan(code, {
+      const res = await apiService.resolveExperimentScan(code, {
         process_id: processId,
       });
       if (res.match_type === 'none' || !res.samples?.length) {
         setError(`No container or sample found for “${code}”`);
         return;
       }
-      const eligible = (res.samples as any[]).filter((s) => s.eligible !== false);
-      const ineligible = (res.samples as any[]).filter((s) => s.eligible === false);
+      const eligible = (res.samples as EligibleSample[]).filter((s) => s.eligible !== false);
+      const ineligible = (res.samples as EligibleSample[]).filter((s) => s.eligible === false);
       if (!eligible.length) {
         const reason =
           ineligible[0]?.ineligible_reason ||
@@ -251,7 +255,7 @@ const StartExperimentDialog: React.FC<StartExperimentDialogProps> = ({
     try {
       const ids = selected.map((s) => s.sample_id);
       if (processId && stepId) {
-        const res: any = await apiService.startElnProcessStep(processId, stepId, {
+        const res = await apiService.startElnProcessStep(processId, stepId, {
           sample_ids: ids,
         });
         onStarted?.({
@@ -261,7 +265,7 @@ const StartExperimentDialog: React.FC<StartExperimentDialogProps> = ({
         });
         onClose();
       } else if (experimentId) {
-        const res: any = await apiService.startExperiment(experimentId, {
+        const res = await apiService.startExperiment(experimentId, {
           sample_ids: ids,
           set_started_at: true,
         });

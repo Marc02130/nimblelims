@@ -89,7 +89,7 @@ const CurveDetail: React.FC<Props> = ({ runId, resultId, onClose, onRefitDone, o
         setDetail(d);
         setReviewNotes(d.review_notes ?? '');
       })
-      .catch((e: any) => setError(e.response?.data?.detail || 'Failed to load curve detail'))
+      .catch((e: unknown) => setError((e as { response?: { data?: { detail?: string } } }).response?.data?.detail || 'Failed to load curve detail'))
       .finally(() => setLoading(false));
   }, [runId, resultId]);
 
@@ -101,8 +101,9 @@ const CurveDetail: React.FC<Props> = ({ runId, resultId, onClose, onRefitDone, o
       await apiService.triggerDoseResponseRefit(runId, detail.sample_id);
       onRefitDone();
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Refit failed');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Refit failed');
     } finally {
       setRefitting(false);
     }
@@ -117,8 +118,9 @@ const CurveDetail: React.FC<Props> = ({ runId, resultId, onClose, onRefitDone, o
       // Reload detail to show updated status
       const updated = await apiService.getDoseResponseResult(runId, detail.id);
       setDetail(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Review failed');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Review failed');
     } finally {
       setReviewing(false);
     }
@@ -137,8 +139,9 @@ const CurveDetail: React.FC<Props> = ({ runId, resultId, onClose, onRefitDone, o
         const updated = await apiService.getDoseResponseResult(runId, resultId);
         setDetail(updated);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Toggle exclusion failed');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Toggle exclusion failed');
     } finally {
       setExcludingId(null);
     }
@@ -293,7 +296,7 @@ const CurveDetail: React.FC<Props> = ({ runId, resultId, onClose, onRefitDone, o
                     }}
                     config={{ displayModeBar: false, responsive: true }}
                     style={{ width: '100%' }}
-                    onClick={(event: any) => {
+                    onClick={(event: { points?: Array<{ customdata?: unknown }> }) => {
                       const pt = event?.points?.[0];
                       if (pt?.customdata && detail?.data_points) {
                         const matched = detail.data_points.find((p) => p.id === pt.customdata);
