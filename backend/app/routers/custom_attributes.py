@@ -1,9 +1,9 @@
 """
 Custom Attributes Configuration router for NimbleLims
 """
-from typing import List, Optional
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from app.database import get_db
 from models.custom_attributes_config import CustomAttributeConfig

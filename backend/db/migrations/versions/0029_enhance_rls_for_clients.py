@@ -19,7 +19,6 @@ Based on:
 Assumes System client exists (from migration 0029).
 """
 from alembic import op
-import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = '0029'

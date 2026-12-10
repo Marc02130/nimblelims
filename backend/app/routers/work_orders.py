@@ -13,9 +13,6 @@ from app.core.rbac import (
 )
 from app.database import get_db
 from app.schemas.work_order import (
-    RouteItem,
-    RouteRequest,
-    RouteResponse,
     RoutingMapCreate,
     RoutingMapRead,
     RoutingMapUpdate,

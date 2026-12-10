@@ -2,7 +2,7 @@
 Tests for containers endpoints
 """
 import pytest
-from tests._fk_helpers import scratch_entry_id, scratch_list_id
+from tests._fk_helpers import scratch_entry_id
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from models.container import Container, ContainerType, Contents
@@ -11,7 +11,6 @@ from models.project import Project
 from models.client import Client
 from models.list import ListEntry
 from models.unit import Unit
-from app.core.security import create_access_token
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 

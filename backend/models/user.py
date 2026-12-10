@@ -1,7 +1,6 @@
 from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Integer, Table
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 from .base import BaseModel
 
 # Association table for many-to-many relationship between roles and permissions

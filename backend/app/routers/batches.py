@@ -2,11 +2,10 @@
 Batches router for NimbleLims
 """
 import os
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, contains_eager, joinedload
-from sqlalchemy import and_, or_, text, func
-from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from app.core.db_errors import unique_conflict
 from app.database import get_db
@@ -14,7 +13,7 @@ from models.batch import Batch, BatchContainer
 from models.container import Container, Contents, ContainerType
 from models.sample import Sample
 from models.test import Test
-from models.project import Project, ProjectUser
+from models.project import Project
 from models.user import User
 from models.list import ListEntry
 from app.schemas.batch import (
@@ -26,9 +25,8 @@ from app.schemas.batch import (
 from app.schemas.test import TestResponse
 from app.core.rbac import (
     require_batch_manage, require_batch_read, require_batch_update,
-    require_batch_delete, require_project_access, validate_client_access
+    require_batch_delete, validate_client_access
 )
-from app.core.security import get_current_user
 from app.core.patch_fields import explicit_updates
 from datetime import datetime, timezone
 
@@ -577,7 +575,7 @@ def create_batch(
                 db=db,
                 start_date=batch_data.start_date
             )
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             batch_name = str(uuid.uuid4())
@@ -1049,7 +1047,7 @@ def create_batch_with_containers(
                 db=db,
                 start_date=batch_data.start_date
             )
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             batch_name = str(uuid.uuid4())
@@ -1109,7 +1107,7 @@ def add_container_to_batch(
     """
     Add a container to a batch.
     """
-    batch = _visible_batch_or_http(db, batch_id)
+    _batch = _visible_batch_or_http(db, batch_id)
     
     # Validate client access: check access to the container's sample's project
     container = db.query(Container).filter(

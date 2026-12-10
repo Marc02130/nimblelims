@@ -1,11 +1,11 @@
 """
 Samples router for NimbleLims
 """
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, func, case, text, literal_column
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import cast
 from app.database import get_db
@@ -22,9 +22,9 @@ from app.schemas.sample import (
 )
 from app.core.rbac import (
     require_sample_create, require_sample_read, require_sample_update,
-    require_sample_delete, require_project_access, validate_client_access
+    require_sample_delete, validate_client_access
 )
-from app.core.security import get_current_user, set_current_user_id
+from app.core.security import set_current_user_id
 from app.core.patch_fields import explicit_updates
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -406,7 +406,6 @@ def get_samples(
     
     # Build query with filters - eagerly load project relationship for SampleResponse
     # RLS policies handle access control at the database level, so we don't need Python-level filtering
-    from sqlalchemy.orm import joinedload
     query = db.query(Sample).options(joinedload(Sample.project)).filter(Sample.active == True)
     
     # Note: RLS policy samples_access handles access control via has_project_access(project_id)
@@ -602,7 +601,7 @@ def create_sample(
                 project_id=sample_data.project_id,
                 received_date=sample_data.received_date
             )
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             sample_name = str(uuid.uuid4())

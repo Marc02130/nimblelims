@@ -648,7 +648,6 @@ def test_migration_carries_types_and_downgrade_is_safe(migrated_engine):
                     "id2": inst_b,
                     "n2": "GC-B",
                     "t2": type_b,
-                    "s": "DUP-1",
                 },
             )
         command.upgrade(cfg, "head")

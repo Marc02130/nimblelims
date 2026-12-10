@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Sequence
+from typing import Optional, Sequence
 from uuid import UUID
 
 from fastapi import HTTPException, status

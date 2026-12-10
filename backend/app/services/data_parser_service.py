@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import List, Optional
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -45,8 +45,8 @@ class DataParserService:
 
     def _to_read(self, p: DataParser) -> DataParserRead:
         links = [
-            ParserAnalysisLink(analysis_id=l.analysis_id, is_default=l.is_default)
-            for l in (p.analyses_links or [])
+            ParserAnalysisLink(analysis_id=link.analysis_id, is_default=link.is_default)
+            for link in (p.analyses_links or [])
         ]
         return DataParserRead(
             id=p.id,
@@ -59,7 +59,7 @@ class DataParserService:
             version=p.version,
             active=p.active,
             parser_config=p.parser_config or {},
-            analysis_ids=[l.analysis_id for l in links],
+            analysis_ids=[link.analysis_id for link in links],
             analyses=links,
             instrument_name=p.instrument.name if p.instrument else None,
             cro_source_name=p.cro_source.name if p.cro_source else None,
@@ -362,7 +362,7 @@ class DataParserService:
                     raise HTTPException(400, "Parser does not match instrument")
             if cro_source_id and p.cro_source_id != cro_source_id:
                 raise HTTPException(400, "Parser does not match CRO source")
-            linked = any(l.analysis_id == analysis_id for l in p.analyses_links)
+            linked = any(link.analysis_id == analysis_id for link in p.analyses_links)
             if not linked:
                 raise HTTPException(400, "Parser is not linked to run analysis")
             return p

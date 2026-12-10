@@ -17,7 +17,6 @@ from typing import Optional, Dict, Any
 import re
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 from models.name_template import MAX_SEQ_PADDING_DIGITS, NameTemplate
 from app.core.lab_time import lab_today
 import uuid

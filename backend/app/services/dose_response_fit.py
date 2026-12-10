@@ -23,7 +23,7 @@ import logging
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -175,7 +175,6 @@ class DoseResponseFitService:
             samples = self.db.query(Sample).filter(Sample.id.in_(sample_ids)).all()
             # qc_type is a UUID FK to list_entries — we need the list entry value
             # Load via join to get the actual string value
-            from models.list import ListEntry
             for s in samples:
                 samples_by_id[s.id] = s
 
@@ -194,7 +193,6 @@ class DoseResponseFitService:
         template_def = template.template_definition or {}
         dr_config = template_def.get("dose_response_config", {})
         model = dr_config.get("model", "4PL")
-        normalization = dr_config.get("normalization", "percent_inhibition")
         r_sq_threshold = dr_config.get("r_squared_threshold", 0.9)
         inactive_threshold = dr_config.get("inactive_threshold", 20.0)
         constraints = dr_config.get("parameter_constraints", {})

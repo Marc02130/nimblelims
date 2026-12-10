@@ -1,5 +1,4 @@
 from sqlalchemy import Column, String, Text, Boolean, Integer
-from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import relationship
 from .base import BaseModel
 

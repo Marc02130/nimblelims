@@ -4,6 +4,15 @@ Tests for results API endpoints
 import pytest
 from uuid import uuid4
 from tests._fk_helpers import scratch_entry_id, scratch_list_id, get_or_create_list_entry
+from fastapi.testclient import TestClient
+from app.main import app
+from models.result import Result
+from models.container import Container, ContainerType
+from models.test import Test
+from models.sample import Sample
+from models.analysis import Analysis, Analyte, AnalysisAnalyte
+
+client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
@@ -12,19 +21,6 @@ def _seed_complete_test_status(db_session):
     the create_all test DB starts empty)."""
     get_or_create_list_entry(db_session, "test_status", "Complete")
     db_session.commit()
-from fastapi.testclient import TestClient
-from app.main import app
-from models.result import Result
-from models.container import Container, ContainerType
-from models.test import Test
-from models.sample import Sample
-from models.analysis import Analysis, Analyte, AnalysisAnalyte
-from models.user import User
-from models.user import Role
-from models.user import Permission
-from tests._legacy_models import RolePermission
-
-client = TestClient(app)
 
 
 # These tests were written against a since-removed conftest that provided
@@ -55,7 +51,6 @@ class TestResultsAPI:
     def test_create_result(self, db_session, auth_headers, sample_user):
         """Test creating a new result"""
         # Create test data
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         
@@ -153,7 +148,6 @@ class TestResultsAPI:
     def test_enter_batch_results(self, db_session, auth_headers, sample_user):
         """Test entering results for a batch"""
         # Create test data (similar to previous test)
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         from models.batch import Batch
@@ -244,7 +238,7 @@ class TestResultsAPI:
 
         # US-28 entry resolves tests through the batch's containers, and only
         # accepts analytes configured on the analysis.
-        from models.container import Container, ContainerType, Contents
+        from models.container import Contents
         from models.batch import BatchContainer
         from models.analysis import AnalysisAnalyte
         ctype = ContainerType(name=f"tube_{uuid4().hex[:6]}")
@@ -292,7 +286,6 @@ class TestResultsAPI:
     def test_validate_result(self, db_session, auth_headers, sample_user):
         """Test validating a result"""
         # Create test data
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         
@@ -404,7 +397,6 @@ class TestResultsAPI:
     def test_get_results(self, db_session, auth_headers, sample_user):
         """Test getting results list"""
         # Create test data (similar to previous tests)
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         
@@ -508,7 +500,6 @@ class TestResultsAPI:
     def test_get_result_by_id(self, db_session, auth_headers, sample_user):
         """Test getting a specific result by ID"""
         # Create test data (similar to previous tests)
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         
@@ -611,7 +602,6 @@ class TestResultsAPI:
     def test_update_result(self, db_session, auth_headers, sample_user):
         """Test updating a result"""
         # Create test data (similar to previous tests)
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         
@@ -716,7 +706,6 @@ class TestResultsAPI:
     def test_delete_result(self, db_session, auth_headers, sample_user):
         """Test deleting a result"""
         # Create test data (similar to previous tests)
-        from models.list import ListEntry
         from models.project import Project
         from models.client import Client
         
@@ -819,7 +808,7 @@ class TestResultsAPI:
     def test_enter_batch_results_us28_success(self, db_session, auth_headers, sample_user):
         """Test batch results entry (US-28) - successful entry"""
         from models.batch import Batch, BatchContainer
-        from models.container import Container, Contents, ContainerType
+        from models.container import Contents
         from models.sample import Sample
         from models.test import Test
         from models.analysis import Analysis, Analyte, AnalysisAnalyte
@@ -1117,7 +1106,7 @@ class TestResultsAPI:
     def test_enter_batch_results_validation_errors(self, db_session, auth_headers, sample_user):
         """Test batch results entry validation errors"""
         from models.batch import Batch, BatchContainer
-        from models.container import Container, Contents, ContainerType
+        from models.container import Contents
         from models.sample import Sample
         from models.test import Test
         from models.analysis import Analysis, Analyte, AnalysisAnalyte
@@ -1259,7 +1248,7 @@ class TestResultsAPI:
     def test_enter_batch_results_qc_block(self, db_session, auth_headers, sample_user, monkeypatch):
         """Test batch results entry with QC blocking enabled"""
         from models.batch import Batch, BatchContainer
-        from models.container import Container, Contents, ContainerType
+        from models.container import Contents
         from models.sample import Sample
         from models.test import Test
         from models.analysis import Analysis, Analyte, AnalysisAnalyte
@@ -1421,7 +1410,7 @@ class TestResultsAPI:
     def test_enter_batch_results_end_to_end_with_qc_and_status_update(self, db_session, auth_headers, sample_user):
         """End-to-end test: Batch results entry with QC, validation, and batch status update"""
         from models.batch import Batch, BatchContainer
-        from models.container import Container, Contents, ContainerType
+        from models.container import Contents
         from models.sample import Sample
         from models.test import Test
         from models.analysis import Analysis, Analyte, AnalysisAnalyte

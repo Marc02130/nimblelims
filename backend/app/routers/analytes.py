@@ -232,7 +232,7 @@ def add_analyte_alias(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Alias '{alias_clean}' is already used"
             + (
-                f" by another analyte"
+                " by another analyte"
                 if existing.analyte_id != analyte_id
                 else ""
             ),

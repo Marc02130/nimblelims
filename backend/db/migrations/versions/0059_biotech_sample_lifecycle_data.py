@@ -17,7 +17,6 @@ This data is immediately loadable for UAT and automated tests.
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 from datetime import datetime, timedelta
 import uuid
 
@@ -90,8 +89,8 @@ def upgrade() -> None:
     
     alice_id = str(alice_user[0]) if alice_user else None
     bob_id = str(bob_user[0]) if bob_user else None
-    carol_id = str(carol_user[0]) if carol_user else None
-    admin_id = str(admin_user[0]) if admin_user else None
+    _carol_id = str(carol_user[0]) if carol_user else None
+    _admin_id = str(admin_user[0]) if admin_user else None
     
     # Projects
     mab_pk_proj = connection.execute(sa.text("SELECT id FROM projects WHERE name = 'mAb-2301 PK Study' LIMIT 1")).fetchone()
@@ -102,7 +101,7 @@ def upgrade() -> None:
     mab_pk_id = str(mab_pk_proj[0]) if mab_pk_proj else None
     cart_id = str(cart_proj[0]) if cart_proj else None
     plasmid_id = str(plasmid_proj[0]) if plasmid_proj else None
-    alpha_id = str(alpha_proj[0]) if alpha_proj else None
+    _alpha_id = str(alpha_proj[0]) if alpha_proj else None
     
     # Sample types
     plasma_type = connection.execute(sa.text("SELECT id FROM list_entries WHERE name = 'Plasma' AND list_id = '55555555-5555-5555-5555-555555555555' LIMIT 1")).fetchone()
@@ -148,7 +147,7 @@ def upgrade() -> None:
     batch_in_process = connection.execute(sa.text("SELECT id FROM list_entries WHERE name = 'In Process' AND list_id = '44444444-4444-4444-4444-444444444444' LIMIT 1")).fetchone()
     batch_completed = connection.execute(sa.text("SELECT id FROM list_entries WHERE name = 'Completed' AND list_id = '44444444-4444-4444-4444-444444444444' LIMIT 1")).fetchone()
     
-    batch_created_id = str(batch_created[0]) if batch_created else None
+    _batch_created_id = str(batch_created[0]) if batch_created else None
     batch_in_process_id = str(batch_in_process[0]) if batch_in_process else None
     batch_completed_id = str(batch_completed[0]) if batch_completed else None
     
@@ -159,7 +158,7 @@ def upgrade() -> None:
     
     qc_sample_id = str(qc_sample_type[0]) if qc_sample_type else None
     qc_blank_id = str(qc_blank_type[0]) if qc_blank_type else None
-    qc_pos_ctrl_id = str(qc_pos_ctrl_type[0]) if qc_pos_ctrl_type else None
+    _qc_pos_ctrl_id = str(qc_pos_ctrl_type[0]) if qc_pos_ctrl_type else None
     
     # Container types
     cryovial = connection.execute(sa.text("SELECT id FROM container_types WHERE name = 'Cryovial (2mL)' LIMIT 1")).fetchone()
@@ -192,7 +191,7 @@ def upgrade() -> None:
     elisa_id = str(elisa_analysis[0]) if elisa_analysis else as_id('analysis-elisa-001')
     qpcr_id = str(qpcr_analysis[0]) if qpcr_analysis else as_id('analysis-qpcr-001')
     viability_id = str(viability_analysis[0]) if viability_analysis else as_id('analysis-viability-001')
-    identity_id = str(identity_analysis[0]) if identity_analysis else as_id('analysis-identity-seq-001')
+    _identity_id = str(identity_analysis[0]) if identity_analysis else as_id('analysis-identity-seq-001')
     
     # Analytes
     igg_conc_analyte = connection.execute(sa.text("SELECT id FROM analytes WHERE name = 'IgG Concentration' LIMIT 1")).fetchone()

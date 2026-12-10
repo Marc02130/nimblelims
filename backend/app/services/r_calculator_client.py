@@ -68,7 +68,7 @@ class RCalculatorClient:
                 timeout=FIT_TIMEOUT_SECONDS,
             )
             resp.raise_for_status()
-        except httpx.TimeoutException as exc:
+        except httpx.TimeoutException:
             logger.warning(
                 "R service fit timed out",
                 extra={"timeout_s": FIT_TIMEOUT_SECONDS, "compound_count": len(compounds)},

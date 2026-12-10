@@ -8,11 +8,6 @@ Run with: pytest backend/tests/test_seed_data_usage_example.py -v
 """
 import pytest
 from tests.fixtures.seed_data_fixtures import *  # noqa: F401,F403  (composite fixtures depend on the others)
-from tests.fixtures.seed_data_fixtures import (
-    alice_user, bob_user, carol_manager,
-    mab_pk_project, mab_pk_t0_sample, mab_pk_t0_elisa_test,
-    mab_pk_full_scenario, cart_qc_scenario, multi_user_rbac_scenario
-)
 
 
 
@@ -124,8 +119,6 @@ def test_multi_user_project_isolation(db_session, multi_user_rbac_scenario):
 def test_batch_with_qc_samples(db_session, cart_qc_scenario):
     """Test that batch contains both regular and QC samples."""
     batch = cart_qc_scenario['batch']
-    batch_sample = cart_qc_scenario['batch_sample']
-    blank_sample = cart_qc_scenario['blank_sample']
     
     # Verify batch has containers linked
     assert len(batch.containers) == 2  # Batch-001 + Blank-QC

@@ -39,7 +39,7 @@ from models.project import Project, ProjectUser
 from models.result import Result
 from models.sample import Sample
 from models.test import Test as LabTest
-from models.user import Permission, Role, User, role_permissions
+from models.user import Permission, Role, User
 from tests._fk_helpers import get_or_create_list_entry, scratch_entry_id
 from tests.conftest import _get_or_create, _grant
 

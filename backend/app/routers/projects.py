@@ -1,10 +1,10 @@
 """
 Projects router for NimbleLIMS
 """
-from typing import List, Optional
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func, and_, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from app.core.db_errors import unique_conflict
 from app.database import get_db

@@ -15,14 +15,11 @@ Lists (simple values) vs full lookup tables (with metadata) are distinguished
 at the data_type level and storage level.
 """
 
-import uuid
-from sqlalchemy import Column, String, Boolean, Text, ForeignKey, Numeric, DateTime
+from sqlalchemy import Column, String, Boolean, ForeignKey
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 
-from .base import Base, BaseModel
-from .list import List
+from .base import BaseModel
 
 class FieldDefinition(BaseModel):
     """

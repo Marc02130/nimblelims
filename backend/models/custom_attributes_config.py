@@ -1,10 +1,9 @@
 """
 Custom Attributes Configuration model for EAV support
 """
-from sqlalchemy import Column, String, Boolean, Text, ForeignKey
-from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
+from sqlalchemy import Column, String, Boolean, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 from .base import BaseModel
 
 

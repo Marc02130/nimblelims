@@ -1,5 +1,5 @@
 """P2 Med/Low: S7 sample access helper + S15 login lockout."""
-from datetime import datetime, timezone
+from datetime import datetime
 from uuid import uuid4
 from unittest.mock import MagicMock
 
@@ -8,7 +8,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.services.sample_access import require_accessible_sample
-from app.services.login_throttle import LoginThrottleService
 from models.sample import Sample
 
 

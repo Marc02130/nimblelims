@@ -15,7 +15,7 @@ from app.schemas.container import (
     ContentsCreate, ContentsUpdate, ContentsResponse, ContentsListResponse
 )
 from app.core.rbac import (
-    require_sample_create, require_sample_read, require_sample_update,
+    require_sample_create, require_sample_update,
     require_config_edit
 )
 from app.core.security import get_current_user, get_user_permissions
@@ -248,7 +248,7 @@ def create_container(
         from app.core.name_generation import generate_name_for_container
         try:
             container_name = generate_name_for_container(db=db)
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             container_name = str(uuid.uuid4())
@@ -313,7 +313,6 @@ def get_container(
     
     # Get contents with sample relationship eagerly loaded
     from sqlalchemy.orm import joinedload
-    from models.sample import Sample
     contents = db.query(Contents).options(
         joinedload(Contents.sample)
     ).filter(Contents.container_id == container_id).all()
@@ -456,7 +455,6 @@ def get_container_contents(
     
     # Get contents with pagination and sample relationship eagerly loaded
     from sqlalchemy.orm import joinedload
-    from models.sample import Sample
     query = db.query(Contents).options(
         joinedload(Contents.sample)
     ).filter(Contents.container_id == container_id)

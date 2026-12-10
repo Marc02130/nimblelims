@@ -1,5 +1,4 @@
 """JWT jti denylist (P4 / S10 residual — logout revocation)."""
-from datetime import datetime
 
 from sqlalchemy import Column, DateTime, String, func
 

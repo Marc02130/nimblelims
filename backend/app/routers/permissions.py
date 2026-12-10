@@ -11,7 +11,6 @@ from app.schemas.user import (
     PermissionCreate,
     PermissionUpdate,
 )
-from app.core.security import get_current_user
 from app.core.rbac import require_any_permission
 from app.core.patch_fields import explicit_updates
 from uuid import UUID

@@ -16,13 +16,6 @@ from app.services.configuring_agent_llm import ProviderError
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.core.security import get_password_hash
-from models.flexible_experiment import (
-    LimsRun,
-    LimsRunStatus,
-    InstrumentParser,
-    RobotWorklistConfig,
-)
 from models.user import User, Role, Permission  # noqa: F401
 
 
@@ -720,7 +713,6 @@ class TestSopApplyJob:
     def _seed_complete_job(self, db_session, result: dict = None) -> "UUID":
         """Seed a complete SopParseJob with a given result dict."""
         from app.repositories.flexible_experiment_repository import SopParseJobRepository
-        from models.flexible_experiment import SopParseJobStatus
 
         Session = self._make_session_factory(db_session)
         db = Session()

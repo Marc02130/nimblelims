@@ -28,8 +28,6 @@ import logging
 import uuid
 from typing import List, Optional, Tuple
 
-logger = logging.getLogger(__name__)
-
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -64,6 +62,8 @@ from models.flexible_experiment import (
     LIFECYCLE_TRANSITIONS,
 )
 from models.user import User
+
+logger = logging.getLogger(__name__)
 
 
 class LimsRunService:
@@ -611,7 +611,6 @@ class LimsRunService:
         the DNA tube), then parent lineage, then the cohort sample itself.
         Process QC LimsRuns (Qubit) do not steal the assay asked-for.
         """
-        from models.asked_for import AskedFor
 
         asked = self._asked_for_from_work_order(run)
         if asked is None:

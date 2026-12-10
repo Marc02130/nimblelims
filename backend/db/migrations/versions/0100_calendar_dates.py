@@ -87,7 +87,7 @@ def _ident(name: str) -> None:
 
 def _refuse_unsafe_dependents(conn) -> None:
     """Stop when a converted column cannot change type without a drop."""
-    tables = {name.split(".", 1)[0] for name in _COLUMNS}
+    _tables = {name.split(".", 1)[0] for name in _COLUMNS}
     blockers: list[str] = []
     view_rows = conn.execute(
         text(

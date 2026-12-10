@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.rbac import require_layout_edit, require_schema_edit, require_schema_or_layout
+from app.core.rbac import require_schema_edit, require_schema_or_layout
 from app.core.security import get_current_user, get_user_permissions
 from app.database import get_db
 from app.schemas.ui_schema import (

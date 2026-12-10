@@ -324,7 +324,7 @@ def test_non_client_sees_general_help(client: TestClient, db_session: Session, a
     }
     
     client_help_id = client.post("/help/admin/help", json=client_help, headers=headers_admin).json()["id"]
-    lab_help_id = client.post("/help/admin/help", json=lab_help, headers=headers_admin).json()["id"]
+    _lab_help_id = client.post("/help/admin/help", json=lab_help, headers=headers_admin).json()["id"]
     public_help_id = client.post("/help/admin/help", json=public_help, headers=headers_admin).json()["id"]
     
     # Create token for test_user (test_role, not Lab Technician)

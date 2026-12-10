@@ -38,7 +38,6 @@ from app.database import get_db
 from app.routers.auth import router as auth_router
 from app.services import password_reset as reset_service
 from models.client import Client
-from models.password_reset_token import PasswordResetToken
 from models.user import Role, User
 
 # Longer than a database lookup, shorter than the 20s SMTP timeout the

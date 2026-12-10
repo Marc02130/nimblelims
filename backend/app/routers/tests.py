@@ -1,7 +1,7 @@
 """
 Tests router for NimbleLims
 """
-from typing import List, Optional
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy.dialects.postgresql import JSONB
@@ -10,14 +10,13 @@ from app.database import get_db
 from models.test import Test
 from models.sample import Sample
 from models.user import User
-from models.project import Project, ProjectUser
 from app.schemas.test import (
     TestCreate, TestUpdate, TestResponse, TestListResponse,
     TestAssignmentRequest, TestStatusUpdateRequest, TestReviewRequest
 )
 from app.core.rbac import (
     require_test_assign, require_test_update, require_result_review,
-    require_result_read, validate_client_access
+    validate_client_access
 )
 from app.core.security import get_current_user
 from app.core.patch_fields import explicit_updates
@@ -393,7 +392,7 @@ def update_test_status(
             )
     
     # Validate status exists
-    from models.list import ListEntry, List as ListModel
+    from models.list import ListEntry
     status_entry = db.query(ListEntry).filter(
         ListEntry.id == status_data.status,
         ListEntry.active == True

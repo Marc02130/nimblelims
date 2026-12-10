@@ -5,11 +5,11 @@ Distinct from lims_run_checklist schemas (checklist inside a LimsRun).
 """
 from pydantic import Field, field_validator
 from app.schemas._instants import APIModel as BaseModel
-from typing import Optional, List, Any
+from typing import Optional, List
 from datetime import datetime
 from uuid import UUID
 
-from models.entry import STEP_KINDS, EXECUTION_MODES
+from models.entry import STEP_KINDS
 
 
 # ---------- Steps ----------

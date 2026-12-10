@@ -12,9 +12,8 @@ from models.list import List, ListEntry
 from models.container import ContainerType, Container, Contents
 from models.test import Test
 from models.analysis import Analysis
-from app.core.security import create_access_token
 from datetime import datetime, timedelta
-from uuid import uuid4, UUID
+from uuid import UUID
 
 
 class TestBulkAccessioning:
