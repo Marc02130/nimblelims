@@ -1,14 +1,10 @@
 # `.docs/review/` — review documentation
 
-**Reorg (2026-08-26):** Formerly `.docs-review/`. Parent index: [`.docs/README.md`](../README.md).
+Review and process: stamps, tech sketches, cycle requirements, schema deltas, open-question logs, checklists, and the development process. Formerly `.docs-review/`. Parent index: [`.docs/README.md`](../README.md).
 
-This tree is **review + process** only: stamps, tech sketches, cycle requirements, schema deltas, open-question logs, checklists, development-process. 
+Operator how-tos are in [`/manuals/`](../../manuals/).
 
-## Start here (operator)
-
-Spine packet (P2–P5 specified, **not** this P1 stamp): [requirements/post-receive-work-spine.md](requirements/post-receive-work-spine.md) · [tech-sketch/post-receive-work-spine.md](tech-sketch/post-receive-work-spine.md). UAT: `UAT_Scripts/uat-post-receive-work-spine.md` (hold merge until pass).
-
-Do **not** document Route / work_orders / WO-7 as shipped in P1. Do **not** put `analysis_param_defs` on receive.
+The post-receive work spine (asked-for, routes, results) is specified in [requirements/post-receive-work-spine.md](requirements/post-receive-work-spine.md) and [tech-sketch/post-receive-work-spine.md](tech-sketch/post-receive-work-spine.md). Acceptance script: [`UAT_Scripts/uat-post-receive-work-spine.md`](../../UAT_Scripts/uat-post-receive-work-spine.md).
 
 ## Layout
 
@@ -16,12 +12,12 @@ Do **not** document Route / work_orders / WO-7 as shipped in P1. Do **not** put 
 |-----------|---------|
 | [`development-process/`](development-process/) | How we build |
 | [`requirements/`](requirements/) | Cycle feature requirements |
-| [`tech-sketch/`](tech-sketch/) | How before architecture/UI review |
-| [`schema-changes/`](schema-changes/) | Per-cycle DB delta |
+| [`tech-sketch/`](tech-sketch/) | How, before architecture and UI review |
+| [`schema-changes/`](schema-changes/) | Per-cycle database delta |
 | [`checklist/`](checklist/) | Implementation checklists |
-| [`open-questions/`](open-questions/) | Decision logs |
+| [`open-questions/`](open-questions/) | Questions that gate a packet |
 | `*-review/` | Formal review artifacts (includes [`docs-review/`](docs-review/)) |
 
 ## Skills
 
-Artifacts written by `/nimble-*-review` skills → this tree. Packet rules: `.grok/skills/nimble-reviews/PACKET.md`. Teams: `.grok/teams/`.
+`/nimble-*-review` skills write artifacts in this tree. Packet rules: [`.grok/skills/nimble-reviews/PACKET.md`](../../.grok/skills/nimble-reviews/PACKET.md). Teams: [`.grok/teams/`](../../.grok/teams/).

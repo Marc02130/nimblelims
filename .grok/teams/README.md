@@ -1,30 +1,27 @@
 # Nimble Grok teams
 
-**Date:** 2026-08-26  
-**Purpose:** Group review/supporting skills into four teams for routing work.
+Review and supporting skills, grouped so a packet can be routed. The docs layout below is the current tree (reorg 2026-08-26).
 
-## Docs layout (everyone)
-
-Marc reorganized docs under **`.docs/`**:
+## Docs layout
 
 | Path | Role |
 |------|------|
 | `.docs/review/` | Committed review spine (was `.docs-review/`) |
-| `.docs/internal/` | Working PRDs / specs / design / ideas (was `.docs-internal/`; git-tracked) |
+| `.docs/internal/` | Working PRDs, specs, design, ideas (was `.docs-internal/`; git-tracked) |
 | `.docs/discussions/` | Multi-persona discussions |
 | `.docs/decision-logs/` | Stamps |
 
-Update skill artifacts and Agents.md to use these paths. Do not invent a third tree.
+Skill artifacts and `AGENTS.md` use these paths. There is no third docs tree.
 
 ## Teams
 
 | Team | Folder | Job |
 |------|--------|-----|
 | **Leadership** | [leadership/](leadership/TEAM.md) | Scope, bench, science, security — implement gate |
-| **BA** | [ba/](ba/TEAM.md) | Requirements, AC, user stories, prioritization |
-| **Dev** | [dev/TEAM.md](dev/TEAM.md) | Architecture, implementability, UI |
-| **QA** | [qa/TEAM.md](qa/TEAM.md) | Testability, UAT, fixtures |
-| **Docs** | [docs/TEAM.md](docs/TEAM.md) | Living docs, research, hand-off hygiene |
+| **BA** | [ba/](ba/TEAM.md) | Requirements, acceptance criteria, user stories, prioritization |
+| **Dev** | [dev/](dev/TEAM.md) | Architecture, implementability, UI |
+| **QA** | [qa/](qa/TEAM.md) | Testability, UAT, fixtures |
+| **Docs** | [docs/](docs/TEAM.md) | Living docs, research, hand-off hygiene |
 
 ## Default packet flow
 
