@@ -207,7 +207,7 @@ def get_containers(
     return result
 
 
-@router.post("", response_model=ContainerResponse)
+@router.post("", response_model=ContainerResponse, status_code=status.HTTP_201_CREATED)
 def create_container(
     container_data: ContainerCreate,
     current_user: User = Depends(require_sample_create),
@@ -253,7 +253,11 @@ def create_container(
             import uuid
             container_name = str(uuid.uuid4())
 
-    if db.query(Container.id).filter(Container.name == container_name).first():
+    # Names are unique per owning client (uq_containers_name_client).
+    if db.query(Container.id).filter(
+        Container.name == container_name,
+        Container.client_id.is_not_distinct_from(current_user.client_id),
+    ).first():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Container with name '{container_name}' already exists. Please use a different name."

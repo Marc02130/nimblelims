@@ -157,10 +157,17 @@ def _normalize_barcodes(req: SampleReceiveRequest) -> List[str]:
     return barcodes
 
 
-def _assert_barcodes_available(db: Session, barcodes: Sequence[str]) -> None:
+def _assert_barcodes_available(
+    db: Session, barcodes: Sequence[str], current_user: User
+) -> None:
+    # Names are unique per owning client (uq_containers_name_client).
     existing = (
         db.query(Container)
-        .filter(Container.name.in_(list(barcodes)), Container.active == True)  # noqa: E712
+        .filter(
+            Container.name.in_(list(barcodes)),
+            Container.client_id.is_not_distinct_from(current_user.client_id),
+            Container.active == True,  # noqa: E712
+        )
         .all()
     )
     if existing:
@@ -184,7 +191,7 @@ def receive_sample(
     project = require_project_for_receive(db, current_user, req.project_id)
     available_status = resolve_available_for_testing_status(db)
     vessel_type = resolve_receive_container_type(db, req.container_type_id)
-    _assert_barcodes_available(db, barcodes)
+    _assert_barcodes_available(db, barcodes, current_user)
 
     # Validate list FKs exist when possible (create_all may use orphan entries)
     if not db.query(ListEntry).filter(ListEntry.id == req.sample_type).first():

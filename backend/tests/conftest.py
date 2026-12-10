@@ -216,6 +216,31 @@ def _install_access_functions(engine):
                 "REVOKE ALL ON FUNCTION public.batch_access_status(uuid) FROM PUBLIC"
             )
         )
+        # Container names are unique per stamped client_id (migrations 0138,
+        # 0141); without the trigger every row would share the NULL scope.
+        conn.execute(text("""
+            CREATE OR REPLACE FUNCTION public.stamp_owner_client_id()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                IF TG_OP = 'INSERT' THEN
+                    NEW.client_id := (
+                        SELECT u.client_id FROM public.users u WHERE u.id = NEW.created_by
+                    );
+                ELSE
+                    NEW.client_id := OLD.client_id;
+                END IF;
+                RETURN NEW;
+            END;
+            $$;
+        """))
+        conn.execute(text("DROP TRIGGER IF EXISTS containers_stamp_client_id ON containers"))
+        conn.execute(text(
+            "CREATE TRIGGER containers_stamp_client_id "
+            "BEFORE INSERT OR UPDATE ON containers "
+            "FOR EACH ROW EXECUTE FUNCTION public.stamp_owner_client_id()"
+        ))
         conn.commit()
 
 
