@@ -528,6 +528,34 @@ def validate_batch_compatibility(
     }
 
 
+def _ensure_batch_name_free(
+    db: Session,
+    name: str,
+    exclude_id: Optional[UUID] = None,
+) -> None:
+    """Refuse a name another batch the caller can read already uses.
+
+    There is no unique index on ``batches.name``: batches_access hides
+    batches whose samples the caller cannot reach, and a conflict on one of
+    those would confirm its name. The lookup runs under RLS, so it compares
+    against exactly the rows the caller can read. The advisory lock holds
+    until commit, so concurrent saves of one name are checked one after
+    another.
+    """
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"batches.name:{name}"},
+    )
+    query = db.query(Batch.id).filter(Batch.name == name)
+    if exclude_id is not None:
+        query = query.filter(Batch.id != exclude_id)
+    if query.first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Batch name already exists"
+        )
+
+
 @router.post("", response_model=BatchResponse, status_code=status.HTTP_201_CREATED)
 def create_batch(
     batch_data: BatchCreate,
@@ -777,6 +805,8 @@ def create_batch(
                 detail=str(e)
             )
 
+    _ensure_batch_name_free(db, batch_name)
+
     # Create batch
     batch = Batch(
         name=batch_name,
@@ -1023,7 +1053,9 @@ def create_batch_with_containers(
             # Fallback to UUID if generation fails
             import uuid
             batch_name = str(uuid.uuid4())
-    
+
+    _ensure_batch_name_free(db, batch_name)
+
     # Create batch
     batch = Batch(
         name=batch_name,
@@ -1201,6 +1233,9 @@ def update_batch(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=str(e)
             )
+
+    if update_data.get('name') is not None and update_data['name'] != batch.name:
+        _ensure_batch_name_free(db, update_data['name'], exclude_id=batch.id)
     
     # Update fields
     for field, value in update_data.items():
