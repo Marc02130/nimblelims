@@ -1,1 +1,1 @@
-Operator manuals live in git-tracked [`/manuals/`](../../../manuals/). Start with [`HOWTO.md`](../../../manuals/HOWTO.md). Do not put operator how-tos back here.
+Operator manuals live in git-tracked [`/manuals/`](../../../manuals/). Start with [`HOWTO.md`](../../../manuals/HOWTO.md). This folder is only that pointer.
