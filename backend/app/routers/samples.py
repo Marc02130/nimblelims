@@ -1114,6 +1114,7 @@ def bulk_accession_samples(
     from models.container import Container
     existing_containers = db.query(Container).filter(
         Container.name.in_(container_names),
+        Container.client_id.is_not_distinct_from(current_user.client_id),
         Container.active == True
     ).all()
     

@@ -1,8 +1,8 @@
-from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Numeric, Integer, Table
+from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Numeric, Integer, Table, Index
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from .base import BaseModel, Base
+from .base import BaseModel, Base, owner_client_id, scoped_name
 
 
 class ContainerType(BaseModel):
@@ -26,7 +26,20 @@ class ContainerType(BaseModel):
 
 class Container(BaseModel):
     __tablename__ = 'containers'
-    
+    __table_args__ = (
+        Index(
+            'uq_containers_name_client',
+            'name',
+            'client_id',
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index('idx_containers_client_id', 'client_id'),
+    )
+
+    name = scoped_name()
+    client_id = owner_client_id()
+
     # Container-specific fields
     row = Column(Integer, default=1)
     column = Column(Integer, default=1)
