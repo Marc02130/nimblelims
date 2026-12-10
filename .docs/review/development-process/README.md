@@ -88,13 +88,13 @@ Tiny/small must **not** skip security or product decisions on sensitive changes 
 | **UI design review** | Personas, flows, empty states | [`.docs/review/ui-review/`](../ui-review/) · skill `/nimble-ui-review` |
 | **Architecture design review** | Schema, APIs, migration | [`.docs/review/architecture-review/`](../architecture-review/) · skill `/nimble-arch-review` |
 | **QA / Testing review** | Testability, UAT readiness, acceptance criteria quality; required when touching sample tracking / results / audit / security | [`.docs/review/qa-review/`](../qa-review/) · skill `/nimble-qa-review` |
-| **Review skills (how agents run reviews)** | Formal Grok skills + packet rules | [`.grok/skills/nimble-reviews/`](../../.grok/skills/nimble-reviews/) |
+| **Review skills (how agents run reviews)** | Formal Grok skills + packet rules | [`.grok/skills/nimble-reviews/`](../../../.grok/skills/nimble-reviews/) |
 | **Open questions** | Decision log; phase gate | [`.docs/review/open-questions/`](../open-questions/) |
 | **Implementation tracking** | Phase checklists / tasks | [`.docs/review/checklist/`](../checklist/) |
 | **Long-form design** (optional) | Deeper tech design | git-tracked under `.docs/internal/design/` |
 | **Docs sync** | User/operator how-tos + API notes for the feature | [`/manuals/`](../../../manuals/) (git), local `.docs/manuals/` (legacy, not on git), root `README.md` |
 | **Dogfood notes** | Internal exercise log / known issues | [`.docs/review/development-process/dogfood/`](./dogfood/) or checklist |
-| **UAT scripts & results** | Scripted acceptance | [`UAT_Scripts/`](../../UAT_Scripts/) (repo root); optional feature notes under [`.docs/review/development-process/uat/`](./uat/) |
+| **UAT scripts & results** | Scripted acceptance | [`UAT_Scripts/`](../../../UAT_Scripts/) (repo root); optional feature notes under [`.docs/review/development-process/uat/`](./uat/) |
 | **This process** | How we work | [`.docs/review/development-process/`](./) |
 
 **Naming:** same feature stem across docs when possible, e.g. `data-parsers-lims-runs.md`, `uat-data-parsers-lims-runs.md`.
@@ -189,7 +189,7 @@ When QA review is required:
 
 ## 6. Open questions gate
 
-See [`.docs/review/open-questions/`](../open-questions/) and root [`AGENTS.md`](../../AGENTS.md).
+See [`.docs/review/open-questions/`](../open-questions/) and root [`AGENTS.md`](../../../AGENTS.md).
 
 1. Blocking questions for **phase N** must not remain **Open**.  
 2. Checklists = tasks; open questions = decisions.  
@@ -265,7 +265,7 @@ See [dogfood/README.md](./dogfood/README.md).
 
 **Location**
 
-- Primary: [`UAT_Scripts/`](../../UAT_Scripts/) (existing repo convention: `uat-*.md`, runners, results)  
+- Primary: [`UAT_Scripts/`](../../../UAT_Scripts/) (existing repo convention: `uat-*.md`, runners, results)  
 - Process notes / templates: [`.docs/review/development-process/uat/`](./uat/)
 
 **Exit**
@@ -342,5 +342,5 @@ After merge: **monitor** production, then **update requirements** with learnings
 - [uat/README.md](./uat/README.md)  
 - [`.docs/review/open-questions/README.md`](../open-questions/README.md)  
 - [`.docs/review/tech-sketch/README.md`](../tech-sketch/README.md)  
-- [`UAT_Scripts/`](../../UAT_Scripts/)  
-- Root [`AGENTS.md`](../../AGENTS.md)  
+- [`UAT_Scripts/`](../../../UAT_Scripts/)  
+- Root [`AGENTS.md`](../../../AGENTS.md)  

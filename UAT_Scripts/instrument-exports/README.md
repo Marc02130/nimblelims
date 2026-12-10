@@ -1,6 +1,6 @@
 # Instrument export fixtures (testdata)
 
-Plate-reader CSVs for later parser/LimsRuns work. Parsers stay parked for MVP. No SOP PDFs (IP). Bind to existing 0058/0059 names only; no third ID scheme.
+Plate-reader CSVs for parser and LimsRun import examples. This folder does not include SOP PDFs. Bind to existing 0058/0059 names only; no third ID scheme.
 
 Each assay has **10 separate export files** (`01`–`10`): `01`–`08` are `valid`, `09`–`10` are `edge`. One file = one importable result example (one compound or one sample on that plate), not extra wells of the same curve.
 

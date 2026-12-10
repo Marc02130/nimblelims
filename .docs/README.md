@@ -21,6 +21,8 @@
 
 **Framework SoT:** [decision-logs/framework-stamps-2026-08-26.md](decision-logs/framework-stamps-2026-08-26.md) · [discussions/2026-08-25-what-is-a-good-framework.md](discussions/2026-08-25-what-is-a-good-framework.md)
 
+**READMEs describe the app.** Longer inventories that used to live in the root, backend, and frontend READMEs are in [internal/design/surface-from-readmes.md](internal/design/surface-from-readmes.md). Sign-off text removed from those READMEs is in [discussions/2026-12-10-readme-history-extract.md](discussions/2026-12-10-readme-history-extract.md).
+
 ## Decision-logs vs open-questions
 
 Two different trees. Do not merge them.
