@@ -153,7 +153,6 @@ logger.info("All routers registered")
 
 @app.get("/")
 async def root():
-    print("ROOT ENDPOINT HIT", file=sys.stderr, flush=True)
     return {"message": "NimbleLims API"}
 
 @app.exception_handler(LabTimezoneInvalid)
@@ -212,31 +211,4 @@ async def _lock_timeout_is_409(request: Request, exc: OperationalError):
 
 @app.get("/health")
 async def health_check():
-    import sys
-    print("=" * 50, file=sys.stderr, flush=True)
-    print("HEALTH CHECK ENDPOINT CALLED", file=sys.stderr, flush=True)
-    print("=" * 50, file=sys.stderr, flush=True)
     return {"status": "healthy"}
-
-@app.get("/test-log")
-async def test_log():
-    import sys
-    import os
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.write("TEST LOG ENDPOINT CALLED - IF YOU SEE THIS, LOGGING WORKS\n")
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.flush()
-    # Also write to a file to be absolutely sure
-    with open("/tmp/backend-test.log", "a") as f:
-        f.write("TEST ENDPOINT CALLED\n")
-        f.flush()
-    return {"message": "Check docker logs - you should see the message above"}
-
-@app.post("/test-login")
-async def test_login_endpoint():
-    import sys
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.write("TEST LOGIN ENDPOINT HIT\n")
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.flush()
-    return {"test": "login endpoint works"}
