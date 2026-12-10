@@ -43,6 +43,7 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import { useNavigate, useParams } from 'react-router-dom';
 import { apiService, ApiService } from '../services/apiService';
+import { useUser } from '../contexts/UserContext';
 import { formatInstant } from '../utils/localDate';
 import { FillHeightPage, FillHeightTable } from '../components/common/FillHeightPage';
 import StartExperimentDialog from '../components/experiments/StartExperimentDialog';
@@ -153,6 +154,8 @@ const emptyDraftStep = (): DraftStep => ({
 
 const ProcessesManagement: React.FC = () => {
   const navigate = useNavigate();
+  const { hasPermission } = useUser();
+  const canEditCatalog = hasPermission('config:edit');
   const { id: routeId } = useParams<{ id?: string }>();
   const isDetail = Boolean(routeId);
 
@@ -330,7 +333,7 @@ const ProcessesManagement: React.FC = () => {
       const createdSteps = created?.steps || [];
       for (let i = 0; i < createdSteps.length; i += 1) {
         const types = draft[i]?.sample_type_ids || [];
-        if (types.length) {
+        if (canEditCatalog && types.length) {
           await apiService.putStepAcceptedSampleTypes(created.id, createdSteps[i].id, types);
         }
       }
@@ -624,20 +627,22 @@ const ProcessesManagement: React.FC = () => {
               </Select>
             </FormControl>
           )}
-          <Autocomplete
-            multiple
-            size="small"
-            sx={{ minWidth: 220, flex: 1 }}
-            options={sampleTypes}
-            getOptionLabel={(o) => o.name}
-            value={sampleTypes.filter((t) => s.sample_type_ids.includes(t.id))}
-            onChange={(_e, value) => {
-              const next = [...steps];
-              next[idx] = { ...next[idx], sample_type_ids: value.map((v) => v.id) };
-              setSteps(next);
-            }}
-            renderInput={(params) => <TextField {...params} label="Accepted sample types" />}
-          />
+          {canEditCatalog && (
+            <Autocomplete
+              multiple
+              size="small"
+              sx={{ minWidth: 220, flex: 1 }}
+              options={sampleTypes}
+              getOptionLabel={(o) => o.name}
+              value={sampleTypes.filter((t) => s.sample_type_ids.includes(t.id))}
+              onChange={(_e, value) => {
+                const next = [...steps];
+                next[idx] = { ...next[idx], sample_type_ids: value.map((v) => v.id) };
+                setSteps(next);
+              }}
+              renderInput={(params) => <TextField {...params} label="Accepted sample types" />}
+            />
+          )}
           <TextField
             size="small"
             label="Label"
