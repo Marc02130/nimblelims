@@ -14,18 +14,19 @@ concurrency:
 
 jobs:
   backend-lint:
-    name: Backend lint (ruff F821)
+    name: Backend lint (ruff)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # Pin the version. ruff.toml selects the default E4/E7/E9/F rules,
+      # which include F821. A lint failure fails this job.
       - name: Install ruff
-        run: pip install ruff
-      # F821 = undefined name: catches latent NameErrors before they reach a request.
-      - name: ruff check --select F821
-        run: ruff check --select F821 backend/app backend/tests
+        run: pip install ruff==0.17.7
+      - name: ruff check
+        run: ruff check backend services/mcp
       # Zero is a real measurement. Ruff has no rule for this, and
       # @typescript-eslint/prefer-nullish-coalescing would flag every ||
       # including strings. This check is limited to named numeric fields.
@@ -79,5 +80,7 @@ jobs:
         run: npm test -- --watchAll=false
         env:
           CI: "true"
+      - name: Lint
+        run: npm run lint
       - name: Type check
         run: npx tsc --noEmit
