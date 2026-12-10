@@ -207,7 +207,7 @@ def get_containers(
     return result
 
 
-@router.post("", response_model=ContainerResponse)
+@router.post("", response_model=ContainerResponse, status_code=status.HTTP_201_CREATED)
 def create_container(
     container_data: ContainerCreate,
     current_user: User = Depends(require_sample_create),

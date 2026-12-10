@@ -231,7 +231,7 @@ class TestContainersCRUD:
             headers={"Authorization": f"Bearer {token}"}
         )
         
-        assert response.status_code == 200, response.text  # route has no status_code=201
+        assert response.status_code == 201, response.text
         data = response.json()
         assert data["name"] == "TUBE-001"
         assert data["concentration"] == 10.0

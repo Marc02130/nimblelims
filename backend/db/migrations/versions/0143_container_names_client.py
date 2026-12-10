@@ -1,7 +1,7 @@
 """Scope container names to the owning client.
 
-Revision ID: 0141_container_names_client
-Revises: 0140_inactive_role_access
+Revision ID: 0143_container_names_client
+Revises: 0142_batch_names_visible_scope
 
 ``containers.name`` was unique for the whole database (``containers_name_key``
 from 0001 and ``idx_containers_name_unique`` from 0005). Row-level security
@@ -30,8 +30,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0141_container_names_client"
-down_revision = "0140_inactive_role_access"
+revision = "0143_container_names_client"
+down_revision = "0142_batch_names_visible_scope"
 branch_labels = None
 depends_on = None
 
@@ -45,7 +45,7 @@ OLD_INDEX = "idx_containers_name_unique"
 
 def _m0089():
     path = os.path.join(os.path.dirname(__file__), "0089_register_schema_catalog.py")
-    spec = importlib.util.spec_from_file_location("_m0089_for_0141", path)
+    spec = importlib.util.spec_from_file_location("_m0089_for_0143", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
