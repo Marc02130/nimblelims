@@ -1,7 +1,7 @@
 """Batch names are unique only among batches the caller can read.
 
-Revision ID: 0141_batch_names_visible_scope
-Revises: 0140_inactive_role_access
+Revision ID: 0142_batch_names_visible_scope
+Revises: 0141_step_types_catalog_write
 
 ``batches.name`` was unique for the whole database (``batches_name_key`` and
 ``idx_batches_name_unique``). ``batches_access`` returns a batch only when the
@@ -25,8 +25,8 @@ import os
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0141_batch_names_visible_scope"
-down_revision = "0140_inactive_role_access"
+revision = "0142_batch_names_visible_scope"
+down_revision = "0141_step_types_catalog_write"
 branch_labels = None
 depends_on = None
 
@@ -35,7 +35,7 @@ NO_USER = "00000000-0000-0000-0000-000000000000"
 
 def _m0089():
     path = os.path.join(os.path.dirname(__file__), "0089_register_schema_catalog.py")
-    spec = importlib.util.spec_from_file_location("_m0089_for_0141", path)
+    spec = importlib.util.spec_from_file_location("_m0089_for_0142", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
