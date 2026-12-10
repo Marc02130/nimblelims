@@ -195,8 +195,8 @@ def _colleague_intact(engine, world) -> None:
 
 
 def _assert_created_for_caller(response, world, caller_id: str, name: str) -> str:
-    # POST /containers has no 201 status_code; a saved row is 200.
-    assert response.status_code == 200, response.text
+    # POST /containers returns 201 when the row is saved.
+    assert response.status_code == 201, response.text
     body = response.json()
     assert body["name"] == name
     assert body["id"] not in (world["hidden_container"], world["colleague_container"])
@@ -654,7 +654,7 @@ def test_create_other_client_name_matches_unused_name(
     hidden = _post_container(
         lims_app_client, _tech(name_world), name_world, name_world["hidden_name"]
     )
-    assert unused.status_code == 200, unused.text
+    assert unused.status_code == 201, unused.text
     _assert_created_for_caller(
         hidden, name_world, name_world["attacker"], name_world["hidden_name"]
     )
