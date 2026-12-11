@@ -6,6 +6,8 @@ import SamplesManagement from '../pages/SamplesManagement';
 import { apiService } from '../services/apiService';
 import { UserContext } from '../contexts/UserContext';
 
+type UserContextValue = NonNullable<React.ComponentProps<typeof UserContext.Provider>['value']>;
+
 // Mock apiService
 jest.mock('../services/apiService');
 const mockedApiService = apiService as jest.Mocked<typeof apiService>;
@@ -30,7 +32,7 @@ const renderWithProviders = (component: React.ReactElement) => {
           user: mockUser,
           loading: false,
           hasPermission: mockHasPermission,
-        } as any}
+        } as UserContextValue}
       >
         {component}
       </UserContext.Provider>
@@ -100,7 +102,7 @@ describe('SamplesManagement', () => {
             user: readOnlyUser,
             loading: false,
             hasPermission: (perm: string) => readOnlyUser.permissions.includes(perm),
-          } as any}
+          } as UserContextValue}
         >
           <SamplesManagement />
         </UserContext.Provider>

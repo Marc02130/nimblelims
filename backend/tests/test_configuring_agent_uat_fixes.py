@@ -16,7 +16,7 @@ from app.services import configuring_agent_catalog as cat
 from app.services import configuring_agent_llm as llm
 from app.services import configuring_agent_service as svc
 from models.list import List as ListModel, ListEntry
-from models.user import Permission, Role, User, role_permissions
+from models.user import Permission
 from tests.conftest import _get_or_create
 from tests.test_configuring_agent_locks import (  # noqa: F401  (fixtures)
     _no_live_provider,

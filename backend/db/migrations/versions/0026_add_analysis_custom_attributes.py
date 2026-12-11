@@ -50,7 +50,7 @@ def downgrade() -> None:
     # Remove foreign key if it exists
     try:
         op.drop_constraint('fk_analytes_units_default', 'analytes', type_='foreignkey')
-    except:
+    except Exception:
         pass
     
     # Remove columns from analytes

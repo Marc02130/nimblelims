@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 from uuid import UUID
 
 from fastapi import HTTPException, status

@@ -1,7 +1,6 @@
-from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Numeric
+from sqlalchemy import Column, ForeignKey, Numeric
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 from .base import BaseModel
 
 

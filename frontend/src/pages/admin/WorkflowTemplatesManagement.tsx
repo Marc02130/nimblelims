@@ -58,7 +58,7 @@ function tryParseJson(value: string): { ok: true; data: Record<string, unknown> 
     }
     for (let i = 0; i < data.steps.length; i++) {
       const step = data.steps[i];
-      if (typeof step !== 'object' || step === null || typeof (step as any).action !== 'string') {
+      if (typeof step !== 'object' || step === null || typeof (step as { action?: unknown }).action !== 'string') {
         return { ok: false, error: `steps[${i}] must have "action" string` };
       }
     }
@@ -105,11 +105,12 @@ const WorkflowTemplatesManagement: React.FC = () => {
       setError(null);
       const data = await apiService.getWorkflowTemplates();
       setRows(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view workflow templates.');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load workflow templates');
+        setError(error.response?.data?.detail || 'Failed to load workflow templates');
       }
       setRows([]);
     } finally {
@@ -172,8 +173,9 @@ const WorkflowTemplatesManagement: React.FC = () => {
       await loadTemplates();
       setFormOpen(false);
       setSelectedTemplate(null);
-    } catch (err: any) {
-      setFormJsonError(err.response?.data?.detail || err.message || 'Failed to save');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setFormJsonError(error.response?.data?.detail || error.message || 'Failed to save');
     } finally {
       setFormSubmitting(false);
     }
@@ -191,8 +193,9 @@ const WorkflowTemplatesManagement: React.FC = () => {
       await loadTemplates();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete template');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete template');
       setDeleteDialogOpen(false);
     }
   };
@@ -219,8 +222,9 @@ const WorkflowTemplatesManagement: React.FC = () => {
       await apiService.executeWorkflow(executeTarget.id, { context });
       setExecuteDialogOpen(false);
       setExecuteTarget(null);
-    } catch (err: any) {
-      setExecuteError(err.response?.data?.detail || err.message || 'Execute failed');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setExecuteError(error.response?.data?.detail || error.message || 'Execute failed');
     } finally {
       setExecuteSubmitting(false);
     }
@@ -288,9 +292,7 @@ const WorkflowTemplatesManagement: React.FC = () => {
             />
           );
         }
-        // Assert to expected getActions return type (readonly ReactElement[]); runtime type is correct
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return actions as any;
+        return actions as readonly React.ReactElement[];
       },
     },
   ];

@@ -12,8 +12,6 @@ from models.container import Container, Contents
 from models.container import ContainerType
 from models.user import User
 from models.user import Role
-from models.user import Permission
-from tests._legacy_models import RolePermission
 
 client = TestClient(app)
 
@@ -1477,7 +1475,6 @@ def test_parallel_aliquots_do_not_overdraw(db_engine):
     from models.client import Client
     from models.list import List, ListEntry
     from models.project import Project
-    from models.user import Role
 
     parallel = 8
     url = db_engine.url.render_as_string(hide_password=False)
@@ -1675,7 +1672,6 @@ def test_parallel_pools_do_not_overdraw(db_engine):
     from models.list import List, ListEntry
     from models.project import Project
     from models.unit import Unit
-    from models.user import Role
 
     parallel = 8
     url = db_engine.url.render_as_string(hide_password=False)

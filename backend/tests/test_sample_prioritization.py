@@ -22,7 +22,7 @@ from models.project import Project
 from models.client import Client
 from models.analysis import Analysis
 from models.test import Test
-from models.list import List, ListEntry
+from models.list import ListEntry
 
 
 class TestEligibleSamplesEndpoint:
@@ -508,7 +508,7 @@ class TestEligibleSamplesEndpoint:
         test_data = prioritization_test_data
         
         # Create sample expiring soon (2 days)
-        sample_expiring = self.create_sample_with_test(
+        _sample_expiring = self.create_sample_with_test(
             db_session, test_data,
             name="SAMPLE-EXPIRING-WARN-001",
             date_sampled=datetime.utcnow() - timedelta(days=12),
@@ -542,7 +542,7 @@ class TestBatchValidationExpirationWarnings:
     @pytest.fixture
     def batch_validation_test_data(self, db_session: Session, test_admin_user):
         """Create test data for batch validation tests"""
-        from models.container import Container, ContainerType, Contents
+        from models.container import ContainerType
         
         # Create client
         client = Client(

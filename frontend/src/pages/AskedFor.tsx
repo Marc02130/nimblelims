@@ -124,10 +124,11 @@ const AskedFor: React.FC = () => {
       setInfo(summarizeRoute(res?.items || []));
       setError(null);
       await loadData();
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error?.response?.data?.detail;
       if (
-        err?.response?.status === 409 &&
+        error?.response?.status === 409 &&
         detail &&
         typeof detail === 'object' &&
         detail.code === 'route_pick_required' &&

@@ -7,7 +7,6 @@ tests/KNOWN_FAILURES.md.
 
 import inspect
 import os
-import re
 import uuid
 from types import SimpleNamespace
 
@@ -19,7 +18,7 @@ os.environ.setdefault("EMBEDDING_PROVIDER", "stub")
 from app.services import configuring_agent_allow as allow
 from app.services import configuring_agent_apply as apply_mod
 from app.services import configuring_agent_service as svc
-from models.configuring_agent import Configuration, ConfigurationItem, ConfigurationRun
+from models.configuring_agent import Configuration, ConfigurationItem
 from models.container import Container, ContainerType, Contents
 from models.list import List as ListModel, ListEntry
 from models.user import Permission, Role, User, role_permissions
@@ -697,7 +696,8 @@ def test_g7_cannot_grant_more_table_access_than_your_own_role_has(db_session, te
     db_session.flush()
     db_session.add(SchemaPrivilege(client_id=test_org.id, role_id=admin.role_id, table_id=table.id, access="read"))
     other = _role_with(db_session, [])
-    body = lambda access: {"privileges": [{"role_id": str(other.id), "table_id": str(table.id), "access": access}]}
+    def body(access):
+        return {"privileges": [{"role_id": str(other.id), "table_id": str(table.id), "access": access}]}
     gap = apply_mod.escalation_gap(db_session, admin, "PUT", "/v1/schema/privileges", body("write"))
     assert gap and "write access where your own role has read" in gap
     assert apply_mod.escalation_gap(db_session, admin, "PUT", "/v1/schema/privileges", body("read")) is None
@@ -901,10 +901,11 @@ def test_g7_inherit_column_grant_resolves_to_table_access(db_session, test_org, 
     db_session.add(SchemaPrivilege(client_id=test_org.id, role_id=admin.role_id, table_id=table.id, access="write"))
     db_session.add(SchemaPrivilege(client_id=test_org.id, role_id=admin.role_id, table_id=table.id, column_id=column.id, access="read"))
     other = _role_with(db_session, [])
-    rows = lambda table_access: {"privileges": [
-        {"role_id": str(other.id), "table_id": str(table.id), "access": table_access},
-        {"role_id": str(other.id), "table_id": str(table.id), "column_id": str(column.id), "access": "inherit"},
-    ]}
+    def rows(table_access):
+        return {"privileges": [
+            {"role_id": str(other.id), "table_id": str(table.id), "access": table_access},
+            {"role_id": str(other.id), "table_id": str(table.id), "column_id": str(column.id), "access": "inherit"},
+        ]}
     gap = apply_mod.escalation_gap(db_session, admin, "PUT", "/v1/schema/privileges", rows("write"))
     assert gap and "write (inherited)" in gap and "your own role has read" in gap
     assert apply_mod.escalation_gap(db_session, admin, "PUT", "/v1/schema/privileges", rows("read")) is None

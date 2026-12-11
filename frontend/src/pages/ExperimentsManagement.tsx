@@ -1,38 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Typography,
-  Button,
-  Card,
-  CardContent,
-  Alert,
-  CircularProgress,
-  Tabs,
-  Tab,
-  Divider,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemButton,
-  Collapse,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  TextField,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Chip,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-} from '@mui/material';
+import {Box, Typography, Button, Card, CardContent, Alert, CircularProgress, Tabs, Tab, List, ListItem, ListItemText, ListItemButton, Collapse, FormControl, InputLabel, Select, MenuItem, TextField, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Chip, Dialog, DialogTitle, DialogContent, DialogActions} from '@mui/material';
 import { DataGrid, GridColDef, GridActionsCellItem } from '@mui/x-data-grid';
 import EditIcon from '@mui/icons-material/Edit';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -52,8 +19,8 @@ import StartExperimentDialog from '../components/experiments/StartExperimentDial
 import { FillHeightPage, FillHeightTable } from '../components/common/FillHeightPage';
 import ListFilterChips from '../components/common/ListFilterChips';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
   return fallback;
@@ -105,7 +72,7 @@ interface LineageResponse {
 
 const RunsTab: React.FC<{ experimentId: string }> = ({ experimentId }) => {
   const navigate = useNavigate();
-  const [runs, setRuns] = React.useState<any[]>([]);
+  const [runs, setRuns] = React.useState<Array<{ id: string; name: string; status: string; started_at?: string }>>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -115,8 +82,8 @@ const RunsTab: React.FC<{ experimentId: string }> = ({ experimentId }) => {
     // so list all and the user navigates to specific runs
     apiService
       .getLimsRuns({ page: 1, size: 100 })
-      .then((res: any) => setRuns(res?.runs ?? []))
-      .catch((e: any) => setError(apiErrorMsg(e, 'Failed to load runs')))
+      .then((res: { runs?: Array<{ id: string; name: string; status: string; started_at?: string }> }) => setRuns(res?.runs ?? []))
+      .catch((e: unknown) => setError(apiErrorMsg(e, 'Failed to load runs')))
       .finally(() => setLoading(false));
   }, [experimentId]);
 
@@ -153,11 +120,11 @@ const RunsTab: React.FC<{ experimentId: string }> = ({ experimentId }) => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {runs.map((run: any) => (
+                {runs.map((run) => (
                   <TableRow key={run.id}>
                     <TableCell>{run.name}</TableCell>
                     <TableCell>
-                      <Chip size="small" label={run.status} color={statusColor(run.status) as any} />
+                      <Chip size="small" label={run.status} color={statusColor(run.status)} />
                     </TableCell>
                     <TableCell>{run.started_at ? formatInstant(run.started_at) : '—'}</TableCell>
                     <TableCell>
@@ -276,7 +243,7 @@ const ExperimentsManagement: React.FC = () => {
         total: res?.total ?? list.length,
         pages: res?.pages ?? 1,
       }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to load experiments'));
       setExperiments([]);
     } finally {
@@ -290,7 +257,7 @@ const ExperimentsManagement: React.FC = () => {
       setError(null);
       const data = await apiService.getExperiment(experimentId);
       setSelectedExperiment(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to load experiment'));
     } finally {
       setLoading(false);
@@ -303,7 +270,7 @@ const ExperimentsManagement: React.FC = () => {
     try {
       const data = await apiService.getExperimentLineage(experimentId);
       setLineage(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setLineageError(apiErrorMsg(err, 'Failed to load lineage'));
       setLineage(null);
     } finally {
@@ -339,7 +306,7 @@ const ExperimentsManagement: React.FC = () => {
       setCreateTemplateId('');
       setCreateStatusId('');
       navigate(`/experiments/${created.id}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to create experiment'));
     } finally {
       setCreateLoading(false);

@@ -27,6 +27,14 @@ import { apiService } from '../services/apiService';
 const STICKY_KEY = 'nimble.atomicReceive.sticky';
 
 type LookupItem = { id: string; name: string };
+type IdName = { id?: string | number; name?: string };
+type RuntimeColumn = {
+  on_layout?: boolean;
+  can_write?: boolean;
+  physical_name?: string;
+  display_name?: string;
+  data_type?: string;
+};
 
 type StickyState = {
   sample_type: string;
@@ -71,17 +79,18 @@ function formatApiDetail(detail: unknown, fallback: string): string {
       .map((item) => {
         if (typeof item === 'string') return item;
         if (item && typeof item === 'object' && 'msg' in item) {
-          const loc = Array.isArray((item as any).loc)
-            ? (item as any).loc.filter((x: unknown) => x !== 'body' && x !== 'query').join('.')
+          const issue = item as { loc?: unknown; msg?: unknown };
+          const loc = Array.isArray(issue.loc)
+            ? issue.loc.filter((x: unknown) => x !== 'body' && x !== 'query').join('.')
             : '';
-          return loc ? `${loc}: ${(item as any).msg}` : String((item as any).msg);
+          return loc ? `${loc}: ${String(issue.msg)}` : String(issue.msg);
         }
         return JSON.stringify(item);
       })
       .join('; ');
   }
   if (typeof detail === 'object' && detail !== null && 'msg' in detail) {
-    return String((detail as any).msg);
+    return String((detail as { msg?: unknown }).msg);
   }
   try {
     return JSON.stringify(detail);
@@ -138,9 +147,10 @@ const AtomicReceive: React.FC = () => {
         apiService.getContainerTypes(),
       ]);
 
-      const toItems = (raw: any): LookupItem[] => {
-        const arr = Array.isArray(raw) ? raw : raw?.entries || raw?.list_entries || [];
-        return (arr as any[])
+      const toItems = (raw: unknown): LookupItem[] => {
+        const record = raw as { entries?: IdName[]; list_entries?: IdName[] } | null | undefined;
+        const arr = Array.isArray(raw) ? (raw as IdName[]) : record?.entries || record?.list_entries || [];
+        return arr
           .filter((x) => x && x.id && x.name)
           .map((x) => ({ id: String(x.id), name: String(x.name) }));
       };
@@ -150,7 +160,7 @@ const AtomicReceive: React.FC = () => {
         ? projectsRaw
         : projectsRaw?.projects || [];
       setProjects(
-        (projList as any[])
+        (projList as IdName[])
           .filter((p) => p && p.id && p.name)
           .map((p) => ({ id: String(p.id), name: String(p.name) }))
       );
@@ -158,7 +168,7 @@ const AtomicReceive: React.FC = () => {
       const ctList = Array.isArray(containerTypesRaw)
         ? containerTypesRaw
         : containerTypesRaw?.container_types || [];
-      const singlePos = (ctList as any[])
+      const singlePos = (ctList as ContainerTypeItem[])
         .filter((ct) => ct && ct.id && ct.name && isSinglePositionType(ct))
         .map((ct) => ({
           id: String(ct.id),
@@ -185,10 +195,11 @@ const AtomicReceive: React.FC = () => {
       try {
         const runtimeRaw = await apiService.getSchemaRuntime('receive');
         const runtime = Array.isArray(runtimeRaw) ? runtimeRaw : [];
-        const layoutExists = runtime.some((col: any) => col && col.on_layout === false);
+        const columns = runtime as RuntimeColumn[];
+        const layoutExists = columns.some((col) => col && col.on_layout === false);
         const extras = layoutExists
-          ? runtime.filter(
-              (col: any) =>
+          ? columns.filter(
+              (col) =>
                 col &&
                 col.on_layout &&
                 col.can_write &&
@@ -197,7 +208,7 @@ const AtomicReceive: React.FC = () => {
             )
           : [];
         setExtraColumns(
-          extras.map((col: any) => ({
+          extras.map((col) => ({
             physical_name: String(col.physical_name),
             display_name: String(col.display_name || col.physical_name),
             data_type: String(col.data_type || 'text'),
@@ -213,10 +224,11 @@ const AtomicReceive: React.FC = () => {
         const cryo = singlePos.find((c) => /cryovial/i.test(c.name));
         return cryo?.id || singlePos[0]?.id || '';
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
       console.error(err);
       setLookupError(
-        formatApiDetail(err?.response?.data?.detail, 'Failed to load receive lookups')
+        formatApiDetail(error?.response?.data?.detail, 'Failed to load receive lookups')
       );
     } finally {
       setLoadingLookups(false);
@@ -356,9 +368,10 @@ const AtomicReceive: React.FC = () => {
         severity: 'success',
       });
       resetBarcodesAndFocus();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       const message = formatApiDetail(
-        err?.response?.data?.detail ?? err?.message,
+        error?.response?.data?.detail ?? error?.message,
         'Receive failed'
       );
       setFormError(message);

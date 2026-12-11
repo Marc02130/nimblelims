@@ -108,8 +108,9 @@ const HelpEntryDialog: React.FC<HelpEntryDialogProps> = ({
 
       await onSubmit(submitData);
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save help entry');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to save help entry');
     } finally {
       setLoading(false);
     }
@@ -197,7 +198,7 @@ const HelpEntryDialog: React.FC<HelpEntryDialogProps> = ({
                     name="role_filter"
                     label="Role Filter"
                     value={values.role_filter}
-                    onChange={(e: any) => {
+                    onChange={(e: { target: { value: string } }) => {
                       setFieldValue('role_filter', e.target.value);
                     }}
                     onBlur={handleBlur}

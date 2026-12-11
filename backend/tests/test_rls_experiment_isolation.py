@@ -25,7 +25,7 @@ Critical setup requirements:
 """
 import uuid
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from app.core.security import get_password_hash

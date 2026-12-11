@@ -26,7 +26,11 @@ class NoopObserver {
   }
 }
 
-(global as any).ResizeObserver = NoopObserver;
-(global as any).IntersectionObserver = NoopObserver;
+const browserGlobals = global as unknown as {
+  ResizeObserver: typeof NoopObserver;
+  IntersectionObserver: typeof NoopObserver;
+};
+browserGlobals.ResizeObserver = NoopObserver;
+browserGlobals.IntersectionObserver = NoopObserver;
 
 export {};

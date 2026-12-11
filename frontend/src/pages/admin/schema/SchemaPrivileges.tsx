@@ -19,9 +19,9 @@ const SchemaPrivileges: React.FC = () => {
   const { hasPermission } = useUser();
   const canEdit = hasPermission('schema:edit');
   const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
-  const [tables, setTables] = useState<any[]>([]);
+  const [tables, setTables] = useState<Array<{ id: string; display_name?: string }>>([]);
   const [roleId, setRoleId] = useState('');
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<Array<{ id: string; display_name?: string; access: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -42,8 +42,8 @@ const SchemaPrivileges: React.FC = () => {
       const privs = await apiService.getSchemaPrivileges({ role_id: roleId });
       const byTable: Record<string, string> = {};
       (Array.isArray(privs) ? privs : [])
-        .filter((p: any) => !p.column_id)
-        .forEach((p: any) => {
+        .filter((p: { column_id?: string | null; table_id?: string; access?: string }) => !p.column_id)
+        .forEach((p: { column_id?: string | null; table_id: string; access: string }) => {
           byTable[p.table_id] = p.access;
         });
       setRows(

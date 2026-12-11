@@ -918,7 +918,7 @@ class ExperimentService:
     # ---------- Link experiments (store as detail type experiment_link) ----------
 
     def link_experiments(self, experiment_id: UUID, data: LinkExperimentsRequest) -> ExperimentDetail:
-        e = self.get_experiment(experiment_id, load_details=False, load_sample_executions=False)
+        self.get_experiment(experiment_id, load_details=False, load_sample_executions=False)
         linked = self.repo.get_experiment_by_id(data.linked_experiment_id, load_details=False, load_sample_executions=False)
         if not linked:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked experiment not found")

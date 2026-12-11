@@ -5,7 +5,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from app.core.security import create_access_token, verify_token, get_password_hash
-from app.schemas.auth import TokenData
 
 class TestLogin:
     """Test login endpoint"""

@@ -1,9 +1,7 @@
-from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Numeric, Integer, Table, Index
+from sqlalchemy import Column, String, ForeignKey, Numeric, Integer, Index
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 from .base import BaseModel, Base, owner_client_id, scoped_name
-
 
 class ContainerType(BaseModel):
     __tablename__ = 'container_types'

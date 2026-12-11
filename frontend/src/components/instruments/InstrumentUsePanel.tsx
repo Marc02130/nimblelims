@@ -58,10 +58,13 @@ interface Props {
   onInstrumentsChanged?: () => void;
 }
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (detail && typeof detail === 'object' && detail.message) return detail.message;
+  if (detail && typeof detail === 'object' && (detail as { message?: unknown }).message) {
+    return (detail as { message: string }).message;
+  }
   return fallback;
 };
 
@@ -114,7 +117,7 @@ const InstrumentUsePanel: React.FC<Props> = ({
     if (!experimentId || !entryId) return;
     apiService
       .getInstrumentTypes()
-      .then((rows: any) => setTypeOptions((rows || []).filter((t: any) => t.active !== false)))
+      .then((rows: { id: string; name: string; active?: boolean }[] | null | undefined) => setTypeOptions((rows || []).filter((t) => t.active !== false)))
       .catch(() => setTypeOptions([]));
   }, [experimentId, entryId]);
 
@@ -127,7 +130,7 @@ const InstrumentUsePanel: React.FC<Props> = ({
       });
       setLocalSlots(next);
       if (onInstrumentsChanged) await onInstrumentsChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Could not update instrument slots'));
     }
   };
@@ -158,7 +161,7 @@ const InstrumentUsePanel: React.FC<Props> = ({
       const saved = await apiService.addExperimentInstrument(experimentId, instrumentId);
       setChosenIds(saved.allowed_instrument_ids || [...chosenIds, instrumentId]);
       if (onInstrumentsChanged) await onInstrumentsChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       const message = apiErrorMsg(err, 'Could not add instrument');
       setStop(message);
       setError(message);
@@ -191,7 +194,7 @@ const InstrumentUsePanel: React.FC<Props> = ({
       });
       setNote('');
       await load();
-    } catch (err: any) {
+    } catch (err: unknown) {
       const message = apiErrorMsg(err, 'Could not record instrument use');
       setStop(message);
       setError(message);
@@ -204,7 +207,7 @@ const InstrumentUsePanel: React.FC<Props> = ({
       const saved = await apiService.setExperimentInstrumentActive(experimentId, instrumentId, false);
       setChosenIds(saved.allowed_instrument_ids || chosenIds.filter((id) => id !== instrumentId));
       if (onInstrumentsChanged) await onInstrumentsChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Could not remove instrument'));
     }
   };

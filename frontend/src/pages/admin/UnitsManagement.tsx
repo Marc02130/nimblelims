@@ -44,7 +44,7 @@ interface Unit {
 }
 
 const UnitsManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [units, setUnits] = useState<Unit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,11 +68,12 @@ const UnitsManagement: React.FC = () => {
       setError(null);
       const data = await apiService.getUnits();
       setUnits(data || []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view units');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load units');
+        setError(error.response?.data?.detail || 'Failed to load units');
       }
     } finally {
       setLoading(false);
@@ -122,11 +123,12 @@ const UnitsManagement: React.FC = () => {
       await loadUnits();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete unit that is in use');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete unit that is in use');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete unit');
+        setError(error.response?.data?.detail || 'Failed to delete unit');
       }
       setDeleteDialogOpen(false);
     }
@@ -153,8 +155,9 @@ const UnitsManagement: React.FC = () => {
       await apiService.setBaseUnit(baseTarget.id);
       setBaseTarget(null);
       await loadUnits();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to set the base unit');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to set the base unit');
       setBaseTarget(null);
     } finally {
       setBaseSaving(false);

@@ -7,7 +7,7 @@ set the first due date. Edit and void of a maintenance event are
 Administrator / Lab Manager only. A void is final; the correction is a
 new event. A technician may create an event and cannot PATCH one.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import List, Optional
 from uuid import UUID
 

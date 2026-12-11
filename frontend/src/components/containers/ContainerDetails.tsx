@@ -6,7 +6,6 @@ import {
   Card,
   CardContent,
   Button,
-  Chip,
   List,
   ListItem,
   ListItemText,
@@ -22,7 +21,6 @@ import {
   Select,
   MenuItem,
   Alert,
-  Divider,
 } from '@mui/material';
 import {
   Edit,
@@ -31,16 +29,52 @@ import {
   Science,
   Storage,
 } from '@mui/icons-material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../../services/apiService';
 import { formatInstant } from '../../utils/localDate';
 
+interface LookupItem {
+  id: string;
+  name: string;
+  type_name?: string;
+  description?: string;
+}
+
+interface ContainerContent {
+  sample_id?: string;
+  sample?: { id?: string; name?: string };
+  concentration?: number | string | null;
+  concentration_units?: string;
+  amount?: number | string | null;
+  amount_units?: string;
+}
+
+interface ContainerRecord {
+  id: string;
+  name?: string;
+  type?: { name?: string };
+  concentration?: number | string | null;
+  concentration_units?: string;
+  amount?: number | string | null;
+  amount_units?: string;
+  created_at?: string;
+  contents?: ContainerContent[];
+}
+
+interface ContentFormValues {
+  sample_id: string;
+  concentration: number;
+  concentration_units: string;
+  amount: number;
+  amount_units: string;
+}
+
 interface ContainerDetailsProps {
-  container: any;
+  container: ContainerRecord;
   lookupData: {
-    units: any[];
-    samples: any[];
+    units: LookupItem[];
+    samples: LookupItem[];
   };
   onEdit: () => void;
   onClose: () => void;
@@ -50,18 +84,17 @@ const ContainerDetails: React.FC<ContainerDetailsProps> = ({
   container,
   lookupData,
   onEdit,
-  onClose,
 }) => {
   const [showAddContent, setShowAddContent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [contents, setContents] = useState<any[]>(container.contents || []);
+  const [contents, setContents] = useState<ContainerContent[]>(container.contents || []);
 
   useEffect(() => {
     setContents(container.contents || []);
   }, [container]);
 
-  const handleAddContent = async (contentData: any) => {
+  const handleAddContent = async (contentData: ContentFormValues) => {
     setLoading(true);
     setError(null);
     
@@ -72,17 +105,18 @@ const ContainerDetails: React.FC<ContainerDetailsProps> = ({
       });
       
       // Refresh container data
-      const updatedContainer = await apiService.getContainers();
+      const _updatedContainer = await apiService.getContainers();
       // Update the container in parent component
       setShowAddContent(false);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to add sample to container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to add sample to container');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleClearContent = async (content: any) => {
+  const handleClearContent = async (content: ContainerContent) => {
     const sampleId = content.sample_id || content.sample?.id;
     if (!container?.id || !sampleId) {
       setError('This content has no sample, so its amount cannot be set to 0.');
@@ -93,12 +127,13 @@ const ContainerDetails: React.FC<ContainerDetailsProps> = ({
       setContents((rows) => rows.map((row) => (
         (row.sample_id || row.sample?.id) === sampleId ? { ...row, amount: 0 } : row
       )));
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to set the content amount to 0');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to set the content amount to 0');
     }
   };
 
-  const getLookupName = (id: string, list: any[]) => {
+  const getLookupName = (id: string | undefined, list: LookupItem[]) => {
     const item = list.find(item => item.id === id);
     return item ? item.name : 'Unknown';
   };
@@ -181,7 +216,7 @@ const ContainerDetails: React.FC<ContainerDetailsProps> = ({
               
               {contents.length > 0 ? (
                 <List dense>
-                  {contents.map((content: any) => (
+                  {contents.map((content) => (
                     <ListItem key={content.sample_id || content.sample?.id}>
                       <ListItemText
                         primary={content.sample?.name || 'Sample'}
@@ -263,7 +298,7 @@ const ContainerDetails: React.FC<ContainerDetailsProps> = ({
 
                   <Grid size={6}>
                     <Field name="concentration">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Concentration"
@@ -297,7 +332,7 @@ const ContainerDetails: React.FC<ContainerDetailsProps> = ({
 
                   <Grid size={6}>
                     <Field name="amount">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Amount"

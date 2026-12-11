@@ -51,7 +51,6 @@ import warnings
 from decimal import Decimal
 from pathlib import Path
 from typing import Optional
-from uuid import UUID
 
 backend_dir = Path(__file__).resolve().parent
 repo_root = backend_dir.parent

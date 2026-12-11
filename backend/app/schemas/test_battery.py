@@ -1,7 +1,7 @@
 """
 Pydantic schemas for test batteries
 """
-from pydantic import Field, validator
+from pydantic import Field
 from app.schemas._instants import APIModel as BaseModel
 from typing import Optional, List
 from datetime import datetime

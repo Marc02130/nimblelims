@@ -5,7 +5,7 @@ from typing import Optional
 import logging
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import text, func
+from sqlalchemy import func
 from app.database import get_db
 from models.client import ClientProject
 from models.user import User

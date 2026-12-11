@@ -1,32 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Box,
-  Typography,
-  Card,
-  CardContent,
-  Alert,
-  CircularProgress,
-  TextField,
-  InputAdornment,
-  IconButton,
-  Fab,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  FormControlLabel,
-  Switch,
-  Chip,
-  Snackbar,
-  Tooltip,
-  Divider,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Autocomplete,
-} from '@mui/material';
+import {Box, Typography, Alert, CircularProgress, TextField, InputAdornment, IconButton, Fab, Dialog, DialogTitle, DialogContent, DialogActions, Button, FormControlLabel, Switch, Chip, Snackbar, Tooltip, Divider, FormControl, InputLabel, Select, MenuItem, Autocomplete} from '@mui/material';
 import {
   Add,
   Edit,
@@ -34,7 +7,7 @@ import {
   Clear,
 } from '@mui/icons-material';
 import { DataGrid, GridColDef, GridActionsCellItem, GridToolbar } from '@mui/x-data-grid';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { useUser } from '../contexts/UserContext';
 import { apiService } from '../services/apiService';
@@ -58,7 +31,7 @@ interface Analyte {
   active: boolean;
   created_at: string;
   modified_at: string;
-  custom_attributes?: Record<string, any>;
+  custom_attributes?: Record<string, unknown>;
 }
 
 interface CustomAttributeConfig {
@@ -66,7 +39,7 @@ interface CustomAttributeConfig {
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: Record<string, unknown>;
   description?: string;
   active: boolean;
 }
@@ -78,7 +51,7 @@ interface FormValues {
   data_type: string;
   description: string;
   active: boolean;
-  custom_attributes: Record<string, any>;
+  custom_attributes: Record<string, unknown>;
 }
 
 const DATA_TYPE_OPTIONS = [
@@ -164,8 +137,9 @@ const AnalytesManagement: React.FC = () => {
         // Custom attributes may not be configured
         setCustomAttributeConfigs([]);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load analytes');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load analytes');
     } finally {
       setLoading(false);
     }
@@ -193,10 +167,11 @@ const AnalytesManagement: React.FC = () => {
       const analyte = await apiService.getAnalyte(analyteId);
       setSelectedAnalyte(analyte);
       setDialogOpen(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to load analyte',
+        message: error.response?.data?.detail || 'Failed to load analyte',
         severity: 'error',
       });
     }
@@ -238,10 +213,11 @@ const AnalytesManagement: React.FC = () => {
 
       handleCloseDialog();
       loadData();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       setSnackbar({
         open: true,
-        message: err.response?.data?.detail || 'Failed to save analyte',
+        message: error.response?.data?.detail || 'Failed to save analyte',
         severity: 'error',
       });
     } finally {
@@ -333,6 +309,7 @@ const AnalytesManagement: React.FC = () => {
         if (!canManage) return [];
         return [
           <GridActionsCellItem
+            key={`edit-${params.id}`}
             icon={
               <Tooltip title="Edit analyte">
                 <Edit />
@@ -475,7 +452,7 @@ const AnalytesManagement: React.FC = () => {
           onSubmit={handleSubmit}
           enableReinitialize
         >
-          {({ values, errors, touched, setFieldValue, isValid, dirty }) => (
+          {({ values, setFieldValue, isValid, dirty }) => (
             <Form>
               <DialogTitle id="analyte-form-dialog-title">
                 {selectedAnalyte ? `Edit Analyte: ${selectedAnalyte.name}` : 'Create New Analyte'}
@@ -483,7 +460,7 @@ const AnalytesManagement: React.FC = () => {
               <DialogContent>
                 <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <Field name="name">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         label="Name"
@@ -496,7 +473,7 @@ const AnalytesManagement: React.FC = () => {
                   </Field>
 
                   <Field name="cas_number">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         label="CAS Number"
@@ -544,7 +521,7 @@ const AnalytesManagement: React.FC = () => {
                   </Box>
 
                   <Field name="description">
-                    {({ field, meta }: any) => (
+                    {({ field, meta }: FieldProps) => (
                       <TextField
                         {...field}
                         label="Description"

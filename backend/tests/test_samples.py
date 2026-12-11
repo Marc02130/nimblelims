@@ -9,7 +9,6 @@ from models.sample import Sample
 from models.project import Project
 from models.client import Client
 from models.list import List, ListEntry
-from app.core.security import create_access_token
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -821,7 +820,7 @@ class TestSamplePermissions:
     def test_update_sample_status_to_reviewed(self, client: TestClient, test_admin_user, test_data, db_session: Session):
         """Test updating sample status to 'Reviewed' (example from docstring)"""
         # Create reviewed status
-        from models.list import List, ListEntry
+        from models.list import ListEntry
         sample_status_list = db_session.query(List).filter(List.name == "Sample Status").first()
         if not sample_status_list:
             sample_status_list = List(

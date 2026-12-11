@@ -29,11 +29,8 @@ from app.schemas.eln_process import (
     ELNProcessSampleRead,
     ELNProcessSampleSetStepRequest,
     ELNProcessSampleAdvanceResponse,
-    SampleJourneyResponse,
 )
 from models.user import User
-from models.sample import Sample
-from fastapi import HTTPException
 
 router = APIRouter(
     prefix="/eln-processes",

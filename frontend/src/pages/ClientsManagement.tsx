@@ -43,7 +43,7 @@ interface Client {
 }
 
 const ClientsManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -77,11 +77,12 @@ const ClientsManagement: React.FC = () => {
       
       const clientsData = await apiService.getClients();
       setClients(clientsData || []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view clients management');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load clients');
+        setError(error.response?.data?.detail || 'Failed to load clients');
       }
     } finally {
       setLoading(false);
@@ -132,11 +133,12 @@ const ClientsManagement: React.FC = () => {
       await loadData();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete client with active users or projects');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete client with active users or projects');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete client');
+        setError(error.response?.data?.detail || 'Failed to delete client');
       }
       setDeleteDialogOpen(false);
     }

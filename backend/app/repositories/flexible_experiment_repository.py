@@ -13,7 +13,6 @@ from models.flexible_experiment import (
     LimsRun,
     LimsRunStatus,
     LimsRunData,
-    InstrumentParser,
     RobotWorklistConfig,
     SopParseJob,
     SopParseJobStatus,

@@ -182,7 +182,7 @@ def create_analysis(
             from app.core.name_generation import generate_name_for_analysis
             try:
                 analysis_name = generate_name_for_analysis(db=db)
-            except Exception as e:
+            except Exception:
                 # Fallback to UUID if generation fails
                 import uuid
                 analysis_name = str(uuid.uuid4())

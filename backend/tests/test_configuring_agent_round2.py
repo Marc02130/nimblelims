@@ -18,7 +18,7 @@ from app.services import configuring_agent_catalog as cat
 from app.services import configuring_agent_llm as llm
 from app.services import configuring_agent_service as svc
 from app.services import ui_schema_catalog as schema_catalog
-from models.configuring_agent import Configuration, ConfigurationRun
+from models.configuring_agent import Configuration
 from models.container import ContainerType
 from models.experiment import ExperimentTemplate
 from models.ui_schema import SchemaTable
@@ -126,7 +126,7 @@ def test_qubit_concentration_lands_as_an_analyte_on_an_analysis(db_session, admi
 # ------------------------------------------------ D-7 renamed duplicate template
 
 def test_renamed_equivalent_template_is_unchanged_on_rerun(db_session, admin, configuration, monkeypatch):
-    db_session.add(ExperimentTemplate(name=f"Qubit dsDNA HS Assay", description="x"))
+    db_session.add(ExperimentTemplate(name="Qubit dsDNA HS Assay", description="x"))
     db_session.commit()
     run = _start(db_session, admin, configuration, monkeypatch, [
         _step("POST", "/v1/experiment-templates", {"name": "Qubit 4 dsDNA HS quantitation", "description": "y"}),
@@ -307,7 +307,6 @@ def test_ordinary_columns_are_not_mistaken_for_reagent_tracking(name):
 
 
 def test_reagent_tracking_column_stops_at_apply_and_writes_nothing(db_session, admin):
-    import asyncio
 
     from app.services.configuring_agent_apply import CannotExpress, execute_step
     from models.ui_schema import SchemaColumn

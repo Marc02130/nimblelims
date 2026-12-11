@@ -25,12 +25,22 @@ import ContainerGrid from './ContainerGrid';
 import { apiService } from '../../services/apiService';
 import { formatCalendarDate, parseCalendarDate } from '../../utils/localDate';
 
+interface CustomAttributeRules {
+  max_length?: number;
+  min_length?: number;
+  min?: number;
+  max?: number;
+  min_date?: string;
+  max_date?: string;
+  options?: string[];
+}
+
 interface CustomAttributeConfig {
   id: string;
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: CustomAttributeRules;
   description?: string;
   active: boolean;
 }
@@ -42,8 +52,6 @@ interface Container {
   type_id?: string;
   row: number;
   column: number;
-  samples?: any[];
-  contents?: any[];
 }
 
 interface Batch {
@@ -54,7 +62,7 @@ interface Batch {
   status: string;
   start_date: string | null;
   end_date: string | null;
-  custom_attributes?: Record<string, any>;
+  custom_attributes?: Record<string, unknown>;
   containers?: Array<{
     batch_id: string;
     container_id: string;
@@ -65,33 +73,44 @@ interface Batch {
 
 interface BatchFormProps {
   batch?: Batch;  // Optional - if provided, form is in edit mode
-  onSuccess: (batch: any) => void;
+  onSuccess: (batch: {
+    id: string;
+    name: string;
+    description: string;
+    type: string;
+    status: string;
+    start_date: string;
+    end_date: string;
+    created_at: string;
+  }) => void;
   onCancel: () => void;
 }
 
-const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Record<string, any> => {
-  const customAttrsSchema: Record<string, any> = {};
+const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]) => {
+  const customAttrsSchema: Record<string, Yup.AnySchema> = {};
   
   configs.forEach((config) => {
     if (!config.active) return;
     
     // Use the attribute name directly (not the full path)
     const fieldName = config.attr_name;
-    let fieldSchema: any = null;
+    let fieldSchema: Yup.AnySchema | null = null;
     
     switch (config.data_type) {
-      case 'text':
-        fieldSchema = Yup.string().nullable();
+      case 'text': {
+        let textSchema = Yup.string().nullable();
         if (config.validation_rules?.max_length) {
-          fieldSchema = fieldSchema.max(config.validation_rules.max_length);
+          textSchema = textSchema.max(config.validation_rules.max_length);
         }
         if (config.validation_rules?.min_length) {
-          fieldSchema = fieldSchema.min(config.validation_rules.min_length);
+          textSchema = textSchema.min(config.validation_rules.min_length);
         }
+        fieldSchema = textSchema;
         break;
+      }
       
-      case 'number':
-        fieldSchema = Yup.number()
+      case 'number': {
+        let numberSchema = Yup.number()
           .nullable()
           .transform((value, originalValue) => {
             // Handle empty strings
@@ -108,24 +127,26 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Reco
             return typeof value === 'number' && !isNaN(value);
           });
         if (config.validation_rules?.min !== undefined) {
-          fieldSchema = fieldSchema.min(
+          numberSchema = numberSchema.min(
             config.validation_rules.min,
             `Value must be at least ${config.validation_rules.min}`
           );
         }
         if (config.validation_rules?.max !== undefined) {
-          fieldSchema = fieldSchema.max(
+          numberSchema = numberSchema.max(
             config.validation_rules.max,
             `Value must be at most ${config.validation_rules.max}`
           );
         }
+        fieldSchema = numberSchema;
         break;
+      }
       
-      case 'date':
+      case 'date': {
         // Date values come as ISO strings, so we need to transform them
-        fieldSchema = Yup.mixed()
+        let dateSchema = Yup.mixed()
           .nullable()
-          .transform((value, originalValue) => {
+          .transform((value, _originalValue) => {
             // If it's already a Date, return it
             if (value instanceof Date) return value;
             // If it's a string (ISO format), convert to Date
@@ -140,41 +161,46 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Reco
             return value instanceof Date && !isNaN(value.getTime());
           });
         if (config.validation_rules?.min_date) {
-          fieldSchema = fieldSchema.test(
+          const minDateValue = config.validation_rules.min_date;
+          dateSchema = dateSchema.test(
             'min-date',
-            `Date must be on or after ${config.validation_rules.min_date}`,
-            function(value: any) {
+            `Date must be on or after ${minDateValue}`,
+            function(value) {
               if (!value) return true; // Allow null/undefined
-              const minDate = new Date(config.validation_rules.min_date);
-              return value >= minDate;
+              const minDate = new Date(minDateValue);
+              return (value as Date) >= minDate;
             }
           );
         }
         if (config.validation_rules?.max_date) {
-          fieldSchema = fieldSchema.test(
+          const maxDateValue = config.validation_rules.max_date;
+          dateSchema = dateSchema.test(
             'max-date',
-            `Date must be on or before ${config.validation_rules.max_date}`,
-            function(value: any) {
+            `Date must be on or before ${maxDateValue}`,
+            function(value) {
               if (!value) return true; // Allow null/undefined
-              const maxDate = new Date(config.validation_rules.max_date);
-              return value <= maxDate;
+              const maxDate = new Date(maxDateValue);
+              return (value as Date) <= maxDate;
             }
           );
         }
+        fieldSchema = dateSchema;
         break;
+      }
       
       case 'boolean':
         fieldSchema = Yup.boolean().nullable();
         break;
       
-      case 'select':
+      case 'select': {
         const options = config.validation_rules?.options || [];
         fieldSchema = Yup.string().oneOf([...options, ''], `Must be one of: ${options.join(', ')}`).nullable();
         break;
+      }
       
       default:
         fieldSchema = Yup.mixed().nullable();
-}
+    }
     
     if (fieldSchema) {
       customAttrsSchema[fieldName] = fieldSchema;
@@ -192,10 +218,10 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
   const isEdit = !!batch;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [listEntries, setListEntries] = useState<any>({});
+  const [listEntries, setListEntries] = useState<Record<string, { id: string; name: string }[]>>({});
   const [customAttributeConfigs, setCustomAttributeConfigs] = useState<CustomAttributeConfig[]>([]);
   const [configsError, setConfigsError] = useState<string | null>(null);
-  const [loadingConfigs, setLoadingConfigs] = useState(false);
+  const [_loadingConfigs, setLoadingConfigs] = useState(false);
   const [batchContainers, setBatchContainers] = useState<Container[]>([]);
   const [loadingContainers, setLoadingContainers] = useState(false);
 
@@ -257,8 +283,9 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
         active: true,
       });
       setCustomAttributeConfigs(response.configs || []);
-    } catch (err: any) {
-      setConfigsError(err.response?.data?.detail || 'Failed to load custom fields');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setConfigsError((error.response?.data?.detail as string | undefined) || 'Failed to load custom fields');
       console.error('Error loading custom attribute configs:', err);
     } finally {
       setLoadingConfigs(false);
@@ -291,14 +318,22 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
       name: '',
       description: '',
       type: '',
-      status: listEntries.batch_statuses?.find((s: any) => s.name === 'Created')?.id || '',
+      status: listEntries.batch_statuses?.find((s) => s.name === 'Created')?.id || '',
       start_date: null as Date | null,
       end_date: null as Date | null,
-      custom_attributes: {} as Record<string, any>,
+      custom_attributes: {} as Record<string, unknown>,
     };
   };
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: {
+    name: string;
+    description: string;
+    type: string;
+    status: string;
+    start_date: Date | null;
+    end_date: Date | null;
+    custom_attributes: Record<string, unknown>;
+  }) => {
     setLoading(true);
     setError(null);
 
@@ -320,8 +355,9 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
         result = await apiService.createBatch(batchData);
       }
       onSuccess(result);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || `Failed to ${isEdit ? 'update' : 'create'} batch`);
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || `Failed to ${isEdit ? 'update' : 'create'} batch`);
     } finally {
       setLoading(false);
     }
@@ -392,7 +428,7 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
                         onBlur={() => setFieldTouched('type', true)}
                         label="Batch Type"
                   >
-                    {listEntries.batch_types?.map((entry: any) => (
+                    {listEntries.batch_types?.map((entry) => (
                       <MenuItem key={entry.id} value={entry.id}>
                         {entry.name}
                       </MenuItem>
@@ -412,7 +448,7 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
                         onBlur={() => setFieldTouched('status', true)}
                         label="Status"
                   >
-                    {listEntries.batch_statuses?.map((entry: any) => (
+                    {listEntries.batch_statuses?.map((entry) => (
                       <MenuItem key={entry.id} value={entry.id}>
                         {entry.name}
                       </MenuItem>
@@ -481,10 +517,10 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
                       )}
                       {customAttributeConfigs.map((config) => {
                         const fieldError = errors?.custom_attributes && typeof errors.custom_attributes === 'object' && !Array.isArray(errors.custom_attributes)
-                          ? (errors.custom_attributes as Record<string, any>)[config.attr_name]
+                          ? (errors.custom_attributes as Record<string, unknown>)[config.attr_name]
                           : undefined;
                         const fieldTouched = touched?.custom_attributes && typeof touched.custom_attributes === 'object' && !Array.isArray(touched.custom_attributes)
-                          ? (touched.custom_attributes as Record<string, any>)[config.attr_name]
+                          ? (touched.custom_attributes as Record<string, unknown>)[config.attr_name]
                           : false;
 
                         return (
@@ -511,7 +547,7 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
                                 setFieldTouched(fieldPath, true);
                                 validateField(fieldPath);
                               }}
-                              error={fieldTouched && !!fieldError}
+                              error={Boolean(fieldTouched) && Boolean(fieldError)}
                               helperText={fieldTouched && fieldError ? String(fieldError) : config.description}
                             />
                           </Grid>

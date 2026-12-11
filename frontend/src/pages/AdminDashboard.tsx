@@ -40,17 +40,6 @@ import { apiService } from '../services/apiService';
 
 const DRAWER_WIDTH = 240;
 
-interface ListSummary {
-  id: string;
-  name: string;
-  entries_count: number;
-}
-
-interface ContainerTypeSummary {
-  id: string;
-  name: string;
-}
-
 const AdminDashboard: React.FC = () => {
   const { user, logout, hasPermission } = useUser();
   const navigate = useNavigate();
@@ -103,12 +92,13 @@ const AdminDashboard: React.FC = () => {
         rolesCount: roles?.length || 0,
         batteriesCount: batteries?.total || batteries?.batteries?.length || 0,
       });
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to access the admin section.');
         navigate('/dashboard', { replace: true });
       } else {
-        setError(err.response?.data?.detail || 'Failed to load admin statistics');
+        setError(error.response?.data?.detail || 'Failed to load admin statistics');
       }
     } finally {
       setLoading(false);

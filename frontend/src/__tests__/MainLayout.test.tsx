@@ -1,9 +1,8 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import MainLayout from '../layouts/MainLayout';
-import { UserProvider } from '../contexts/UserContext';
 
 // Mock the API service
 jest.mock('../services/apiService', () => ({
@@ -335,7 +334,7 @@ describe('MainLayout', () => {
 
     test('hides user info text on mobile', () => {
       mockUseMediaQuery.mockReturnValue(true); // Mobile
-      const { container } = renderWithProviders(
+      renderWithProviders(
         <MainLayout>
           <div>Test</div>
         </MainLayout>

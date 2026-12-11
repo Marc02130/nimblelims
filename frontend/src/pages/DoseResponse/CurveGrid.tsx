@@ -62,8 +62,9 @@ const CurveGrid: React.FC<Props> = ({
       });
       setResults(res?.results ?? []);
       setTotalPages(res?.pages ?? 1);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load curves');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load curves');
     } finally {
       setLoading(false);
     }

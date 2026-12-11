@@ -13,8 +13,6 @@ import {
   TableRow,
   Paper,
   Chip,
-  IconButton,
-  Menu,
   MenuItem,
   Alert,
   CircularProgress,
@@ -27,8 +25,6 @@ import {
 import {
   ArrowBack as ArrowBackIcon,
   PlayArrow as PlayArrowIcon,
-  Visibility as ViewIcon,
-  Edit as EditIcon,
   Warning as WarningIcon,
 } from '@mui/icons-material';
 import BatchResultsView from './BatchResultsView';
@@ -60,7 +56,7 @@ interface ResultsManagementProps {
 }
 
 const ResultsManagement: React.FC<ResultsManagementProps> = ({ onBack }) => {
-  const { user, isSystemClient, isAdmin } = useUser();
+  const { user } = useUser();
   const isClient = user?.role === 'Client';
   const isLabManager = user?.role === 'Lab Manager' || user?.role === 'lab-manager';
   const [view, setView] = useState<'list' | 'entry'>('list');
@@ -69,8 +65,8 @@ const ResultsManagement: React.FC<ResultsManagementProps> = ({ onBack }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('');
-  const [batchStatuses, setBatchStatuses] = useState<any[]>([]);
-  const [qcTypes, setQcTypes] = useState<any[]>([]);
+  const [batchStatuses, setBatchStatuses] = useState<{ id: string; name: string }[]>([]);
+  const [qcTypes, setQcTypes] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
     loadBatches();
@@ -140,13 +136,14 @@ const ResultsManagement: React.FC<ResultsManagementProps> = ({ onBack }) => {
 
       const data = await apiService.getBatches(filteredFilters);
       setBatches(data);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      if (error.response?.status === 403) {
         setError('Access denied: You do not have permission to view these batches. Client users can only view batches containing samples from their own client\'s projects.');
-      } else if (err.response?.status === 404) {
+      } else if (error.response?.status === 404) {
         setError('No batches found. This may be due to access restrictions.');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load batches');
+        setError((error.response?.data?.detail as string | undefined) || 'Failed to load batches');
       }
     } finally {
       setLoading(false);
@@ -235,7 +232,7 @@ const ResultsManagement: React.FC<ResultsManagementProps> = ({ onBack }) => {
                       onChange={(e) => setStatusFilter(e.target.value)}
                     >
                       <MenuItem value="">All Statuses</MenuItem>
-                      {batchStatuses.map((entry: any) => (
+                      {batchStatuses.map((entry) => (
                         <MenuItem key={entry.id} value={entry.id}>
                           {entry.name}
                         </MenuItem>
@@ -273,7 +270,7 @@ const ResultsManagement: React.FC<ResultsManagementProps> = ({ onBack }) => {
                         <TableCell>
                           <Chip
                             label={batch.status}
-                            color={getStatusColor(batch.status) as any}
+                            color={getStatusColor(batch.status)}
                             size="small"
                           />
                         </TableCell>

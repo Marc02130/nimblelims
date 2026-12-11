@@ -7,7 +7,6 @@ reply is now parsed tolerantly and retried once. The live model can't run in
 CI (tests/KNOWN_FAILURES.md).
 """
 
-import asyncio
 import uuid
 
 import pytest

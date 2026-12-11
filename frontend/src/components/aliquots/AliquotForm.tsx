@@ -19,8 +19,14 @@ import { apiService } from '../../services/apiService';
 
 interface AliquotFormProps {
   parentSampleId: string;
-  onSuccess: (aliquot: any) => void;
+  onSuccess: (aliquot: unknown) => void;
   onCancel: () => void;
+}
+
+interface NamedOption {
+  id: string;
+  name: string;
+  type_name?: string;
 }
 
 interface AliquotFormData {
@@ -32,17 +38,23 @@ interface AliquotFormData {
   amount_units: string;
 }
 
-function asRows(data: any): Array<{ id: string; name: string }> {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.containers)) return data.containers;
+function asRows(data: unknown): NamedOption[] {
+  if (Array.isArray(data)) return data as NamedOption[];
+  if (data && typeof data === 'object') {
+    const record = data as { items?: unknown; containers?: unknown };
+    if (Array.isArray(record.items)) return record.items as NamedOption[];
+    if (Array.isArray(record.containers)) return record.containers as NamedOption[];
+  }
   return [];
 }
 
-function apiErrorMessage(err: any, fallback: string): string {
-  const detail = err?.response?.data?.detail;
+function apiErrorMessage(err: unknown, fallback: string): string {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (detail && typeof detail.message === 'string') return detail.message;
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: string }).message === 'string') {
+    return (detail as { message?: string }).message as string;
+  }
   return fallback;
 }
 
@@ -58,8 +70,8 @@ const AliquotForm: React.FC<AliquotFormProps> = ({ parentSampleId, onSuccess, on
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [units, setUnits] = useState<any[]>([]);
-  const [containers, setContainers] = useState<Array<{ id: string; name: string }>>([]);
+  const [units, setUnits] = useState<NamedOption[]>([]);
+  const [containers, setContainers] = useState<NamedOption[]>([]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -78,7 +90,7 @@ const AliquotForm: React.FC<AliquotFormProps> = ({ parentSampleId, onSuccess, on
     loadData();
   }, []);
 
-  const handleInputChange = (field: keyof AliquotFormData, value: any) => {
+  const handleInputChange = <K extends keyof AliquotFormData>(field: K, value: AliquotFormData[K]) => {
     setFormData(prev => ({
       ...prev,
       [field]: value,
@@ -122,7 +134,7 @@ const AliquotForm: React.FC<AliquotFormProps> = ({ parentSampleId, onSuccess, on
 
       const result = await apiService.createAliquot(aliquotData);
       onSuccess(result);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMessage(err, 'Failed to create aliquot'));
     } finally {
       setLoading(false);

@@ -18,7 +18,6 @@ COPY . .
 # Sourcemaps off is the cheap win; sequential bake is the rest (COMPOSE_PARALLEL_LIMIT=1).
 ENV NODE_OPTIONS="--max-old-space-size=3072"
 ENV GENERATE_SOURCEMAP=false
-ENV DISABLE_ESLINT_PLUGIN=true
 
 RUN npm run build
 

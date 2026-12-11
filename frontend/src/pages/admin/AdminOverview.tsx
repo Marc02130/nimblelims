@@ -62,8 +62,9 @@ const AdminOverview: React.FC = () => {
         rolesCount: roles?.length || 0,
         batteriesCount: batteries?.total || batteries?.batteries?.length || 0,
       });
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load admin statistics');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load admin statistics');
     } finally {
       setLoading(false);
     }

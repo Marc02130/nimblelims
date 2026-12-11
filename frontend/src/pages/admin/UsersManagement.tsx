@@ -56,7 +56,7 @@ interface User {
 }
 
 const UsersManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
@@ -90,11 +90,12 @@ const UsersManagement: React.FC = () => {
       setUsers(usersData || []);
       setRoles(rolesData || []);
       setClients(clientsData || []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view users management');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load users');
+        setError(error.response?.data?.detail || 'Failed to load users');
       }
     } finally {
       setLoading(false);
@@ -149,11 +150,12 @@ const UsersManagement: React.FC = () => {
       await loadData();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete user with active assignments');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete user with active assignments');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete user');
+        setError(error.response?.data?.detail || 'Failed to delete user');
       }
       setDeleteDialogOpen(false);
     }

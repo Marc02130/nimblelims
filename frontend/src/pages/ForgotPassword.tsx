@@ -11,7 +11,7 @@ import {
   CircularProgress,
   Link,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../services/apiService';
 
@@ -31,8 +31,9 @@ const ForgotPassword: React.FC = () => {
     try {
       const payload = await apiService.requestPasswordReset(values.email);
       setNotice(payload?.message || 'If an account exists for that email, we sent a reset link.');
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const detail = error?.response?.data?.detail;
       setError(typeof detail === 'string' ? detail : 'Could not send a reset email. Try again.');
     } finally {
       setLoading(false);
@@ -75,7 +76,7 @@ const ForgotPassword: React.FC = () => {
             {({ isValid }) => (
               <Form>
                 <Field name="email">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Email"

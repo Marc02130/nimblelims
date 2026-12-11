@@ -25,10 +25,14 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { apiService } from '../../services/apiService';
 import { formatInstant } from '../../utils/localDate';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+  const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0] as { msg?: string } | undefined;
+    return first?.msg || fallback;
+  }
   return fallback;
 };
 

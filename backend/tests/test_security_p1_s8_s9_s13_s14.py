@@ -20,7 +20,6 @@ class TestS14WriteBackAllowlist:
 
 class TestS8UploadCap:
     def test_read_upload_capped_rejects_oversized(self):
-        import asyncio
         from starlette.datastructures import Headers, UploadFile
         from app.core.uploads import read_upload_capped
         from fastapi import HTTPException

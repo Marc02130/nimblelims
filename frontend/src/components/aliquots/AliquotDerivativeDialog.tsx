@@ -18,7 +18,7 @@ interface AliquotDerivativeDialogProps {
   onClose: () => void;
   parentSampleId: string;
   parentSampleName: string;
-  onSuccess: (result: any) => void;
+  onSuccess: (result: unknown) => void;
 }
 
 const AliquotDerivativeDialog: React.FC<AliquotDerivativeDialogProps> = ({
@@ -36,7 +36,7 @@ const AliquotDerivativeDialog: React.FC<AliquotDerivativeDialogProps> = ({
     setError(null);
   };
 
-  const handleSuccess = (result: any) => {
+  const handleSuccess = (result: unknown) => {
     onSuccess(result);
     onClose();
     setActiveTab(0);

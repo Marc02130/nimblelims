@@ -10,7 +10,7 @@ import {
   Alert,
   Grid,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 
 interface ContainerTypeFormProps {
@@ -119,8 +119,9 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
         preservative: values.preservative || undefined,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save container type');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save container type');
     } finally {
       setLoading(false);
     }
@@ -134,7 +135,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ errors, touched, isValid }) => (
+        {({ isValid }) => (
           <Form>
             <DialogTitle>{isEdit ? 'Edit Container Type' : 'Create New Container Type'}</DialogTitle>
             <DialogContent>
@@ -148,7 +149,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="name">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Container Type Name"
@@ -164,7 +165,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="capacity">
-                      {({ field, meta, form }: any) => (
+                      {({ field, meta, form }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Capacity"
@@ -188,7 +189,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="material">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Material"
@@ -204,7 +205,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
 
                   <Grid size={{ xs: 6, sm: 3 }}>
                     <Field name="rows">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Rows"
@@ -222,7 +223,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
 
                   <Grid size={{ xs: 6, sm: 3 }}>
                     <Field name="columns">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Columns"
@@ -240,7 +241,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
 
                   <Grid size={12}>
                     <Field name="description">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Description"
@@ -257,7 +258,7 @@ const ContainerTypeForm: React.FC<ContainerTypeFormProps> = ({
 
                   <Grid size={12}>
                     <Field name="preservative">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Preservative"

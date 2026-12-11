@@ -21,11 +21,10 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
-from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, object_session
 
 from app.database import get_db
-from app.core.security import get_current_user, require_permission
+from app.core.security import require_permission
 from app.core.rbac import require_experiment_manage
 from app.services.lims_run_service import LimsRunService
 from app.schemas.flexible_experiment import (

@@ -10,7 +10,7 @@ background_session), and the task fails closed without them.
 Real RLS: migrated DB, connections as the non-superuser app_test_role.
 """
 import uuid
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import create_engine, event, text

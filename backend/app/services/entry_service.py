@@ -14,7 +14,7 @@ from typing import Optional, List, Dict, Any, Tuple
 from uuid import UUID
 from datetime import datetime, timezone, date
 from decimal import Decimal
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from app.repositories.entry_repository import EntryRepository
@@ -30,8 +30,6 @@ from app.schemas.entry import (
     EntryGridMeta,
     EntryExportResponse,
     EntryExportRow,
-    EntrySubmitResponse,
-    EntryRead,
 )
 from app.schemas.aliquot_plan import AliquotMethod
 from models.entry import (

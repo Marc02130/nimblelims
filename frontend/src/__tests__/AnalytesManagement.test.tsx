@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import AnalytesManagement from '../pages/admin/AnalytesManagement';
 import { UserProvider } from '../contexts/UserContext';
@@ -342,8 +342,10 @@ describe('AnalytesManagement', () => {
 
   test('handles delete error when analyte is referenced in analyses', async () => {
     const { apiService } = require('../services/apiService');
-    const error = new Error('Cannot delete');
-    (error as any).response = {
+    const error = new Error('Cannot delete') as Error & {
+      response?: { status: number; data?: unknown };
+    };
+    error.response = {
       status: 400,
       data: { detail: 'Analyte is referenced in analyses' },
     };

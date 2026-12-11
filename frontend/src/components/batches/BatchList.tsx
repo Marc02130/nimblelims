@@ -60,7 +60,7 @@ interface BatchListProps {
 }
 
 const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreateBatch }) => {
-  const { user, isSystemClient, isAdmin } = useUser();
+  const { user } = useUser();
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +68,7 @@ const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreat
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
-  const [listEntries, setListEntries] = useState<any>({});
+  const [listEntries, setListEntries] = useState<Record<string, { id: string; name: string }[]>>({});
 
   useEffect(() => {
     loadBatches();
@@ -91,13 +91,14 @@ const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreat
 
       const data = await apiService.getBatches(filteredFilters);
       setBatches(data);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      if (error.response?.status === 403) {
         setError('Access denied: You do not have permission to view these batches. Client users can only view batches containing samples from their own client\'s projects.');
-      } else if (err.response?.status === 404) {
+      } else if (error.response?.status === 404) {
         setError('No batches found. This may be due to access restrictions.');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load batches');
+        setError((error.response?.data?.detail as string | undefined) || 'Failed to load batches');
       }
     } finally {
       setLoading(false);
@@ -149,15 +150,16 @@ const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreat
       try {
         await apiService.updateBatch(selectedBatch.id, { active: false });
         await loadBatches();
-      } catch (err: any) {
-        setError(err.response?.data?.detail || 'Failed to delete batch');
+      } catch (err: unknown) {
+        const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+        setError((error.response?.data?.detail as string | undefined) || 'Failed to delete batch');
       }
     }
     handleMenuClose();
   };
 
   const getStatusColor = (status: string) => {
-    const statusName = listEntries.batch_statuses?.find((s: any) => s.id === status)?.name;
+    const statusName = listEntries.batch_statuses?.find((s) => s.id === status)?.name;
     switch (statusName) {
       case 'Created':
         return 'default';
@@ -210,7 +212,7 @@ const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreat
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >
                   <MenuItem value="">All Statuses</MenuItem>
-                  {listEntries.batch_statuses?.map((entry: any) => (
+                  {listEntries.batch_statuses?.map((entry) => (
                     <MenuItem key={entry.id} value={entry.id}>
                       {entry.name}
                     </MenuItem>
@@ -226,7 +228,7 @@ const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreat
                   onChange={(e) => setTypeFilter(e.target.value)}
                 >
                   <MenuItem value="">All Types</MenuItem>
-                  {listEntries.batch_types?.map((entry: any) => (
+                  {listEntries.batch_types?.map((entry) => (
                     <MenuItem key={entry.id} value={entry.id}>
                       {entry.name}
                     </MenuItem>
@@ -256,12 +258,12 @@ const BatchList: React.FC<BatchListProps> = ({ onViewBatch, onEditBatch, onCreat
                     <TableCell>{batch.name}</TableCell>
                     <TableCell>{batch.description}</TableCell>
                     <TableCell>
-                      {listEntries.batch_types?.find((t: any) => t.id === batch.type)?.name || batch.type}
+                      {listEntries.batch_types?.find((t) => t.id === batch.type)?.name || batch.type}
                     </TableCell>
                     <TableCell>
                       <Chip
-                        label={listEntries.batch_statuses?.find((s: any) => s.id === batch.status)?.name || batch.status}
-                        color={getStatusColor(batch.status) as any}
+                        label={listEntries.batch_statuses?.find((s) => s.id === batch.status)?.name || batch.status}
+                        color={getStatusColor(batch.status)}
                         size="small"
                       />
                     </TableCell>

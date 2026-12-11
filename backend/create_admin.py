@@ -10,8 +10,7 @@ import sys
 import os
 from pathlib import Path
 
-backend_dir = Path(__file__).parent
-sys.path.insert(0, str(backend_dir))
+sys.path.insert(0, str(Path(__file__).parent))
 
 from app.database import SessionLocal
 from models.user import User, Role, Client

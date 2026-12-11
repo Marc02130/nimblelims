@@ -11,7 +11,7 @@ import {
   Typography,
   Divider,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../../services/apiService';
 import PermissionSelector from './PermissionSelector';
@@ -78,8 +78,9 @@ const RoleFormDialog: React.FC<RoleFormDialogProps> = ({
       setLoadingPermissions(true);
       const permissions = await apiService.getPermissions();
       setAllPermissions(permissions || []);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load permissions');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load permissions');
     } finally {
       setLoadingPermissions(false);
     }
@@ -90,7 +91,7 @@ const RoleFormDialog: React.FC<RoleFormDialogProps> = ({
     try {
       const rolePermissions = await apiService.getRolePermissions(role.id);
       setSelectedPermissionIds(rolePermissions.map((p: Permission) => p.id));
-    } catch (err: any) {
+    } catch (_err: unknown) {
       // If endpoint doesn't exist yet, use permissions from role object if available
       if (role.permissions) {
         setSelectedPermissionIds(role.permissions.map((p) => p.id));
@@ -121,8 +122,9 @@ const RoleFormDialog: React.FC<RoleFormDialogProps> = ({
         permission_ids: selectedPermissionIds,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save role');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save role');
     } finally {
       setLoading(false);
     }
@@ -136,7 +138,7 @@ const RoleFormDialog: React.FC<RoleFormDialogProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ values, errors, touched, isValid }) => (
+        {({ isValid }) => (
           <Form>
             <DialogTitle>{isEdit ? 'Edit Role' : 'Create New Role'}</DialogTitle>
             <DialogContent>
@@ -148,7 +150,7 @@ const RoleFormDialog: React.FC<RoleFormDialogProps> = ({
 
               <Box sx={{ pt: 2 }}>
                 <Field name="name">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Role Name"
@@ -162,7 +164,7 @@ const RoleFormDialog: React.FC<RoleFormDialogProps> = ({
                 </Field>
 
                 <Field name="description">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Description"

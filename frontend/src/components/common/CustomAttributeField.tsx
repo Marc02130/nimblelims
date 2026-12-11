@@ -15,20 +15,30 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { parseCalendarDate } from '../../utils/localDate';
 
+interface CustomAttributeRules {
+  max_length?: number;
+  min_length?: number;
+  min?: number;
+  max?: number;
+  min_date?: string;
+  max_date?: string;
+  options?: string[];
+}
+
 interface CustomAttributeConfig {
   id: string;
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: CustomAttributeRules;
   description?: string;
   active: boolean;
 }
 
 interface CustomAttributeFieldProps {
   config: CustomAttributeConfig;
-  value: any;
-  onChange: (value: any) => void;
+  value: unknown;
+  onChange: (value: unknown) => void;
   onBlur?: () => void;
   error?: boolean;
   helperText?: string;
@@ -98,7 +108,7 @@ const CustomAttributeField: React.FC<CustomAttributeFieldProps> = ({
           />
         );
 
-      case 'date':
+      case 'date': {
         const minDate = rules.min_date ? parseCalendarDate(rules.min_date) ?? undefined : undefined;
         const maxDate = rules.max_date ? parseCalendarDate(rules.max_date) ?? undefined : undefined;
         return (
@@ -138,6 +148,7 @@ const CustomAttributeField: React.FC<CustomAttributeFieldProps> = ({
             />
           </LocalizationProvider>
         );
+      }
 
       case 'boolean':
         return (
@@ -162,7 +173,7 @@ const CustomAttributeField: React.FC<CustomAttributeFieldProps> = ({
           />
         );
 
-      case 'select':
+      case 'select': {
         const options = rules.options || [];
         return (
           <FormControl fullWidth={fullWidth} size={size} error={error} disabled={disabled}>
@@ -192,6 +203,7 @@ const CustomAttributeField: React.FC<CustomAttributeFieldProps> = ({
             )}
           </FormControl>
         );
+      }
 
       default:
         return (

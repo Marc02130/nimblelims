@@ -2,8 +2,28 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 
+interface GridRow {
+  id: string;
+  [key: string]: unknown;
+}
+
+interface GridAction {
+  key?: string;
+  props?: {
+    onClick?: () => void;
+    label?: string;
+  };
+}
+
+interface GridColumn {
+  field: string;
+  headerName?: string;
+  getActions?: (params: { row: GridRow; id: string }) => GridAction[];
+  renderCell?: (params: { value: unknown; row: GridRow }) => React.ReactNode;
+}
+
 jest.mock('@mui/x-data-grid', () => ({
-  DataGrid: ({ rows, columns }: { rows: any[]; columns: any[] }) => (
+  DataGrid: ({ rows, columns }: { rows: GridRow[]; columns: GridColumn[] }) => (
     <div role="grid">
       {columns.map((c) => (
         <span key={c.field}>{c.headerName}</span>
@@ -14,7 +34,7 @@ jest.mock('@mui/x-data-grid', () => ({
             if (c.getActions) {
               return (
                 <span key={c.field}>
-                  {c.getActions({ row, id: row.id }).map((item: any, i: number) => (
+                  {c.getActions({ row, id: row.id }).map((item, i: number) => (
                     <button
                       key={item.key || i}
                       type="button"

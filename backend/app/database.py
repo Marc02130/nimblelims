@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker, Session
 import os
 from dotenv import load_dotenv
 from app.core.db_url import resolve_db_url
-from models import Base
+import models  # noqa: F401  # register SQLAlchemy mappers before sessions open
 
 load_dotenv()
 

@@ -76,34 +76,37 @@ const ContainerManagement: React.FC = () => {
 
       setContainers(containersData);
       setLookupData({ containerTypes, units, samples });
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load containers');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load containers');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCreateContainer = async (containerData: any) => {
+  const handleCreateContainer = async (containerData: unknown) => {
     try {
       const newContainer = await apiService.createContainer(containerData);
       setContainers([...containers, newContainer]);
       setShowForm(false);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to create container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to create container');
     }
   };
 
-  const handleUpdateContainer = async (id: string, containerData: any) => {
+  const handleUpdateContainer = async (id: string, containerData: unknown) => {
     try {
       const updatedContainer = await apiService.updateContainer(id, containerData);
       setContainers(containers.map(c => c.id === id ? updatedContainer : c));
       setShowForm(false);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to update container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to update container');
     }
   };
 
-  const handleRowClick = (params: any) => {
+  const handleRowClick = (params: { row: Container }) => {
     setSelectedContainer(params.row);
     setShowDetails(true);
   };
@@ -113,8 +116,9 @@ const ContainerManagement: React.FC = () => {
       const container = await apiService.getContainer(containerId);
       setSelectedContainer(container);
       setShowForm(true);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load container');
     }
   };
 
@@ -161,6 +165,7 @@ const ContainerManagement: React.FC = () => {
       width: 100,
       getActions: (params) => [
         <GridActionsCellItem
+          key={`edit-${params.id}`}
           icon={
             <Tooltip title="Edit container">
               <EditIcon />

@@ -26,6 +26,24 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from testcontainers.postgres import PostgresContainer
 
+from app.main import app
+from app.database import get_db
+from app.core.bootstrap_roles import (
+    TEST_APP_PASSWORD,
+    TEST_MIGRATE_PASSWORD,
+    apply_init_extensions,
+    apply_zz_roles,
+    migrate_database_url,
+    run_privilege_snapshot,
+)
+from models.base import Base
+from models.user import User, Role, Permission, role_permissions
+from models.client import Client
+from app.core.security import get_password_hash
+
+# Import all models so Base.metadata is fully populated
+import models  # noqa: F401
+
 
 def reset_migrated_engine_sessions(engine) -> None:
     """Drop pooled connections that leaked SET ROLE lims_app.
@@ -124,24 +142,6 @@ def clear_0117_downgrade_blockers(engine) -> None:
             conn.execute(
                 text("UPDATE instrument_maintenance_events SET void_reason = NULL")
             )
-
-from app.main import app
-from app.database import get_db
-from app.core.bootstrap_roles import (
-    TEST_APP_PASSWORD,
-    TEST_MIGRATE_PASSWORD,
-    apply_init_extensions,
-    apply_zz_roles,
-    migrate_database_url,
-    run_privilege_snapshot,
-)
-from models.base import Base
-from models.user import User, Role, Permission, role_permissions
-from models.client import Client
-from app.core.security import get_password_hash
-
-# Import all models so Base.metadata is fully populated
-import models  # noqa: F401
 
 
 POSTGRES_IMAGE = "pgvector/pgvector:pg15"

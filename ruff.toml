@@ -1,0 +1,40 @@
+# Lint for the FastAPI backend and the MCP service.
+# CI runs `ruff check backend services/mcp` from the repo root.
+#
+# Selection is pycodestyle errors (E4, E7, E9) and Pyflakes (F).
+# Pyflakes includes F821 (undefined name), which was the only rule the
+# backend CI job ran before this file existed. Ruff 0.17 with no config
+# also enables typing rewrites, import sorting, and FastAPI default-argument
+# checks. Those stay off: they are style migrations, and Depends() in a
+# default is the FastAPI idiom.
+# Production image is Python 3.10; do not assume newer syntax.
+target-version = "py310"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = [
+    # SQLAlchemy boolean columns are filtered with `== True` / `== False`
+    # so the comparison stays in the query. Rewriting those to Python
+    # truthiness checks changes the SQL.
+    "E712",
+]
+
+[lint.per-file-ignores]
+# Pytest registers an imported fixture under the imported name, and tests
+# request it as a parameter of that same name. That is fixture injection,
+# not a shadowed binding.
+"backend/tests/test_configuring_agent_round2.py" = ["F811"]
+"backend/tests/test_configuring_agent_round3.py" = ["F811"]
+"backend/tests/test_configuring_agent_round4.py" = ["F811"]
+"backend/tests/test_configuring_agent_round5.py" = ["F811"]
+"backend/tests/test_configuring_agent_uat_fixes.py" = ["F811"]
+"backend/tests/test_seed_data_usage_example.py" = ["F811"]
+"backend/tests/test_shared_reason_rules_0121.py" = ["F811"]
+# These scripts filter SQLAlchemy mapper warnings, then import models.
+# The filter has to sit between the path setup and those imports, which
+# E402 would otherwise reject. Other modules are not exempt.
+# The dev-seed script is matched with a glob so this file does not contain
+# an assignment whose key looks like a credential to secret scanners.
+"backend/create_uat_users.py" = ["E402"]
+"backend/seed_config_agent_slice.py" = ["E402"]
+"backend/seed_dev_*.py" = ["E402"]

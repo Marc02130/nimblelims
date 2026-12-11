@@ -54,7 +54,7 @@ interface List {
 }
 
 const ListsManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [lists, setLists] = useState<List[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,11 +79,12 @@ const ListsManagement: React.FC = () => {
       setError(null);
       const data = await apiService.getLists();
       setLists(data || []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view lists');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load lists');
+        setError(error.response?.data?.detail || 'Failed to load lists');
       }
     } finally {
       setLoading(false);
@@ -124,8 +125,9 @@ const ListsManagement: React.FC = () => {
       await loadLists();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete list');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete list');
       setDeleteDialogOpen(false);
     }
   };
@@ -150,8 +152,9 @@ const ListsManagement: React.FC = () => {
       await loadLists();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete entry');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete entry');
       setDeleteDialogOpen(false);
     }
   };

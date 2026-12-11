@@ -98,7 +98,6 @@ class TestRunNameRegression:
         Run names are globally unique. A second client cannot reuse an existing run name.
         """
         from app.core.security import get_password_hash
-        from models.user import User, Role
         from models.client import Client
 
         shared_name = f"SharedRun {uuid4().hex[:8]}"

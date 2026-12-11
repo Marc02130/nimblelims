@@ -7,11 +7,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from models.custom_attributes_config import CustomAttributeConfig
 from models.sample import Sample
-from models.test import Test
 from models.project import Project
 from models.client import Client
-from models.list import List, ListEntry
-from app.core.security import create_access_token
+from models.list import ListEntry
 from datetime import datetime
 from uuid import uuid4
 
