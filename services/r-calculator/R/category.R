@@ -3,7 +3,10 @@
 #' Priority order matches the design spec exactly:
 #'   1. CANNOT_FIT   — drc failed to converge
 #'   2. INACTIVE     — |top - bottom| < inactive_threshold
-#'   3. INVERSE      — top - bottom < 0
+#'   3. INVERSE      — top < bottom, or the slope is positive.
+#'                    drc 4.0 keeps the lower asymptote in bottom and records
+#'                    direction in the slope. A positive slope means the
+#'                    response falls as concentration rises.
 #'   4. PARTIAL_HIGH — IC50 > max(conc)
 #'   5. PARTIAL_LOW  — IC50 < min(conc)
 #'   6. HOOK_EFFECT  — biphasic response
@@ -22,7 +25,8 @@ assign_category <- function(fit, conc, response, config) {
   if (!isTRUE(fit$success))                          return("CANNOT_FIT")
   delta <- fit$top - fit$bottom
   if (abs(delta) < inactive_thresh)                  return("INACTIVE")
-  if (delta < 0)                                     return("INVERSE")
+  slope <- fit$hill_slope
+  if (delta < 0 || (is.finite(slope) && slope > 0))  return("INVERSE")
   if (fit$potency > max(conc))                       return("PARTIAL_HIGH")
   if (fit$potency < min(conc))                       return("PARTIAL_LOW")
   if (detect_hook_effect(conc, response))            return("HOOK_EFFECT")

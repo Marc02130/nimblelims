@@ -118,7 +118,7 @@ def test_recompute_without_a_build_matches_section_2() -> None:
 
 def test_one_package_version_changes_the_lock_hash() -> None:
     raw = (_service() / "renv.lock").read_bytes()
-    needle = b'"Version": "4.1.6"'
+    needle = b'"Version": "4.3.6"'
     assert needle in raw
     mutated = raw.replace(needle, b'"Version": "9.9.9"', 1)
     assert mutated != raw

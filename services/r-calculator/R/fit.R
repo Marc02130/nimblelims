@@ -39,6 +39,12 @@ fit_compound <- function(conc, response, model = "4PL", constraints = list()) {
   tryCatch({
     fit    <- drm(response ~ conc, fct = fct,
                   lowerl = lowerl, upperl = upperl)
+    # Four parameters and four points interpolate. drc 4.0 reports that as
+    # R² = 1 with a non-finite profile interval. There is no residual evidence
+    # for the potency, so this is not a fit.
+    if (!is.finite(df.residual(fit)) || df.residual(fit) < 1) {
+      stop("the fit has no residual degrees of freedom")
+    }
     params <- coef(fit)
     ss_res <- sum(residuals(fit)^2)
     ss_tot <- sum((response - mean(response))^2)
@@ -48,15 +54,19 @@ fit_compound <- function(conc, response, model = "4PL", constraints = list()) {
     # Falls back to vcov-based (approximate) if profiling takes > 5s or fails.
     ci_result <- tryCatch({
       ci <- withTimeout(confint(fit, level = 0.95), timeout = 5, onTimeout = "error")
-      list(
-        low    = unname(ci["e:(Intercept)", "2.5 %"]),
-        high   = unname(ci["e:(Intercept)", "97.5 %"]),
-        method = "profiled"
-      )
+      low <- unname(ci["e:(Intercept)", "2.5 %"])
+      high <- unname(ci["e:(Intercept)", "97.5 %"])
+      if (!is.finite(low) || !is.finite(high)) {
+        stop("profiled interval is not finite")
+      }
+      list(low = low, high = high, method = "profiled")
     }, error = function(e) {
       # vcov-based fallback: ± 1.96 * SE
       se       <- sqrt(diag(vcov(fit)))["e:(Intercept)"]
       ic50_est <- unname(params["e:(Intercept)"])
+      if (!is.finite(se) || !is.finite(ic50_est)) {
+        stop(e)
+      }
       list(
         low    = ic50_est - 1.96 * se,
         high   = ic50_est + 1.96 * se,

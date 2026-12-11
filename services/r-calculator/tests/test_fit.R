@@ -3,14 +3,16 @@ library(testthat)
 source("../R/fit.R")
 source("../R/category.R")
 
-# Known 4PL dataset: IC50 ≈ 100 nM, hill slope ≈ 1, top ≈ 100, bottom ≈ 0
+# Least-squares 4PL on this series. drc 4.0-0 and nls agree: inflection ≈ 153 nM,
+# hill slope ≈ -1, top ≈ 99, bottom ≈ 0. Residual SS is about 2.5. Forcing the
+# inflection to 100 nM raises it to about 79.
 known_conc     <- c(10000, 3333, 1111, 370, 123, 41, 14, 4.6)
 known_response <- c(97.5, 95.1, 87.3, 69.4, 45.2, 20.1, 8.3, 3.1)
 
-test_that("4PL fit on known dataset gives IC50 near 100 nM", {
+test_that("4PL fit on known dataset gives IC50 near 153 nM", {
   result <- fit_compound(known_conc, known_response, model = "4PL")
   expect_true(result$success)
-  expect_true(abs(result$potency - 100) / 100 < 0.1)  # within 10% of 100 nM
+  expect_true(abs(result$potency - 153) / 153 < 0.1)  # within 10% of 153 nM
   expect_gt(result$r_squared, 0.99)
   expect_true(result$ci_low_95 < result$potency)
   expect_true(result$ci_high_95 > result$potency)
@@ -66,7 +68,8 @@ test_that("Category INVERSE for response that increases with concentration", {
 
 test_that("Hook effect detection fires when top 2 concs drop by >15%", {
   conc     <- c(10000, 3333, 1111, 370, 123)
-  response <- c(90, 95, 85, 60, 20)  # drops at top 2 concentrations
+  # Highest dose falls from 95 to 60. Mean of the top two doses is 18% under the peak.
+  response <- c(60, 95, 85, 60, 20)
   expect_true(detect_hook_effect(conc, response, drop_threshold_pct = 15))
 })
 

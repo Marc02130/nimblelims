@@ -52,7 +52,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Images build for the host architecture. Compose does not set `platform`. The R calculator base is the multi-arch index of `rocker/r-ver:4.4`, so an Apple Silicon Mac builds `linux/arm64` and CI on amd64 builds `linux/amd64`. See [manuals/r-calculator-pin.md](manuals/r-calculator-pin.md).
+Images build for the host architecture. Compose does not set `platform`. The R calculator base is the multi-arch index of `rocker/r-ver:4.6` (R 4.6.2), so an Apple Silicon Mac builds `linux/arm64` and CI on amd64 builds `linux/amd64`. See [manuals/r-calculator-pin.md](manuals/r-calculator-pin.md).
 
 `.env.example` uses `change-me` placeholders. Compose refuses to start when any of `POSTGRES_USER`, `POSTGRES_PASSWORD`, `LIMS_MIGRATE_PASSWORD`, `LIMS_APP_PASSWORD`, or `SECRET_KEY` is unset.
 
