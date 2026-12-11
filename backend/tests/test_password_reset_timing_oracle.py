@@ -232,7 +232,7 @@ def timing_engine():
         engine.dispose()
         return
 
-    from testcontainers.postgres import PostgresContainer
+    from testcontainers.community.postgres import PostgresContainer
 
     with PostgresContainer("postgres:16") as pg:
         engine = create_engine(pg.get_connection_url())

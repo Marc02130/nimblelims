@@ -87,8 +87,8 @@ Note: This venv is optional for pure Docker dev but aligns with your request.
   - Root folder with subfolders: backend (Python/FastAPI), frontend (React), db (Postgres migrations/scripts).
   - Docker setup with four containers (db, backend, frontend, r-calculator): 
     - DB: PostgreSQL 15+ (official image, persistent volume for data, env vars for credentials).
-    - Backend: Python 3.10+ (install deps like fastapi, uvicorn, sqlalchemy, psycopg2, pyjwt, passlib[bcrypt] via requirements.txt; expose port 8000; depend on DB).
-    - Frontend: React 18+ (Node.js 18+; build with npm, serve via Nginx or Node; expose port 3000).
+    - Backend: Python 3.12 (install deps like fastapi, uvicorn, sqlalchemy, psycopg2, pyjwt, passlib[bcrypt] via requirements.txt; expose port 8000; depend on DB).
+    - Frontend: React 18+ (Node.js 26; build with npm, serve via Nginx or Node; expose port 3000).
   - docker-compose.yml: Define services, networks, volumes, dependencies (backend waits for DB); include healthchecks.
   - .gitignore: Standard ignores for Python/Node.
   - README.md: Brief setup instructions.

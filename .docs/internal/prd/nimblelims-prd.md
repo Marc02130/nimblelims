@@ -456,7 +456,7 @@ Relationships: Normalized with FKs (e.g., samples → projects, tests → sample
 
 ## 10. Assumptions and Dependencies
 - Assumptions: Labs use standard workflows; no custom hardware needed for MVP.
-- Dependencies: Postgres 15+, Python 3.10+, React 18+; libraries like FastAPI, SQLAlchemy, JWT.
+- Dependencies: Postgres 15+, Python 3.12, React 18+; libraries like FastAPI, SQLAlchemy, JWT.
 - Risks: Schema changes post-MVP; ensure thorough testing for security.
 
 ## 11. Appendices

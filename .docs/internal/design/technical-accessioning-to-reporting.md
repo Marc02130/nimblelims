@@ -7,7 +7,7 @@ This document provides technical implementation details for the accessioning thr
 ## Architecture
 
 ### Technology Stack
-- **Backend**: FastAPI (Python 3.10+)
+- **Backend**: FastAPI (Python 3.12)
 - **Database**: PostgreSQL 15+ with SQLAlchemy ORM
 - **Authentication**: JWT tokens
 - **Authorization**: RBAC with permission-based access control

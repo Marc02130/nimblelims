@@ -21,6 +21,7 @@ from app.services import ui_schema_catalog as schema_catalog
 from models.flexible_experiment import LimsRun
 from models.reagent import Reagent, Vendor
 from tests.conftest import _get_or_create, _grant
+from tests.route_table import iter_api_routes
 from models.user import Permission, Role, User
 
 
@@ -102,10 +103,12 @@ def test_duplicate_vendor_name_is_case_insensitive(client, admin_h):
 
 
 def test_no_delete_routes():
-    for route in app.routes:
-        path = getattr(route, "path", "")
+    seen = 0
+    for path, route in iter_api_routes(app):
         if any(path.startswith(p) for p in ("/v1/vendors", "/v1/reagents", "/v1/reagent-vendors", "/v1/reagent-lots", "/v1/reagent-uses")):
-            assert "DELETE" not in getattr(route, "methods", set()), path
+            seen += 1
+            assert "DELETE" not in (route.methods or set()), path
+    assert seen > 0
 
 
 def test_set_inactive_hides_from_non_editors(client, admin_h, tech_h):
