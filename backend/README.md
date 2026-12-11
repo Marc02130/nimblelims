@@ -34,7 +34,7 @@ Interactive docs: http://localhost:8000/docs and http://localhost:8000/redoc. `G
 
 ## Stack
 
-- Python 3.10, FastAPI, Uvicorn
+- Python 3.12, FastAPI, Uvicorn
 - SQLAlchemy 2.0 and Alembic
 - PostgreSQL 15 with row-level security and pgvector
 - Pydantic v2 (`model_validate`)

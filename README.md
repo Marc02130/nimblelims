@@ -33,7 +33,7 @@ Work is sample-centric. Receive, requested analysis, routing, execution, and res
 | Service | What it is | Host port |
 |---------|------------|-----------|
 | `db` (`lims-db`) | PostgreSQL 15 with pgvector and row-level security | 5432 in local Compose. `docker-compose.prod.yml` does not publish it. |
-| `backend` (`lims-backend`) | FastAPI, Python 3.10 | 8000. OpenAPI at `/docs`. `GET /health` returns `{"status":"healthy"}`. |
+| `backend` (`lims-backend`) | FastAPI, Python 3.12 | 8000. OpenAPI at `/docs`. `GET /health` returns `{"status":"healthy"}`. |
 | `frontend` (`lims-frontend`) | React 18, TypeScript, Nginx | 3000. Nginx proxies `/api/` to the backend. |
 | `r-calculator` (`lims-r-calculator`) | Plumber service for 4-parameter logistic curve fitting | No host port. The API calls `http://r-calculator:8000`. |
 | `mail` (`lims-mail`) | Mailpit | 8025 (inbox). SMTP stays on the Compose network (port 1025). |
