@@ -838,7 +838,11 @@ def test_remove_and_restore_experiment_reagent(client: TestClient, test_admin_us
     uses = client.get("/v1/reagent-uses", headers=tech_h, params={"experiment_id": experiment["id"]})
     assert {row["id"] for row in uses.json()} == {use["id"], omitted_date.json()["id"]}
 
-    for route in fastapi_app.routes:
-        path = getattr(route, "path", "")
+    from tests.route_table import iter_api_routes
+
+    seen = 0
+    for path, route in iter_api_routes(fastapi_app):
         if "experiments" in path and path.rstrip("/").endswith("/reagents"):
-            assert "DELETE" not in (getattr(route, "methods", set()) or set()), path
+            seen += 1
+            assert "DELETE" not in (route.methods or set()), path
+    assert seen > 0

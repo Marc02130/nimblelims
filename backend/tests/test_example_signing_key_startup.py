@@ -188,7 +188,7 @@ def example_key_engine():
     url = _database_url()
     container = None
     if not url:
-        from testcontainers.postgres import PostgresContainer
+        from testcontainers.community.postgres import PostgresContainer
 
         container = PostgresContainer("postgres:15")
         container.start()

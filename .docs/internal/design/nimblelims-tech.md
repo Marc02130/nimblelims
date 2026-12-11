@@ -10,7 +10,7 @@ The MVP focuses on core functionality using PostgreSQL for data storage, Python 
 
 ### 1.3 Assumptions
 - Development follows PEP8 for Python and ESLint for React.
-- Environment: Python 3.10+, PostgreSQL 15+, Node.js 18+ for React.
+- Environment: Python 3.12, PostgreSQL 15+, Node.js 26 for React.
 - Testing: Unit/integration tests for backend (pytest), frontend (Jest), and end-to-end (Cypress).
 - Deployment: Docker for containerization with three dedicated containers (one for DB, one for backend, one for frontend); potential cloud hosting (e.g., AWS/Heroku) post-MVP.
 

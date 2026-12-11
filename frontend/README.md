@@ -40,7 +40,7 @@ Auth state is a React context. The access token is sent as a Bearer token. Permi
 
 ## Run locally
 
-Node 18 matches the Docker build image.
+Node 26 matches the Docker build image.
 
 Against a running API, from this directory:
 
