@@ -7,10 +7,9 @@ must be plain ``def`` (FastAPI runs them in the threadpool).
 """
 import asyncio
 
-from fastapi.routing import APIRoute
-
 from app.database import get_db
 from app.main import app
+from tests.route_table import iter_api_routes
 
 
 def _uses_db(dependant) -> bool:
@@ -28,10 +27,10 @@ def _async_db_users(dependant, path):
 
 def test_no_async_endpoint_or_dependency_uses_the_sync_session():
     bad = []
-    routes = [r for r in app.routes if isinstance(r, APIRoute)]
+    routes = list(iter_api_routes(app))
     assert len(routes) > 150
-    for route in routes:
-        label = f"{sorted(route.methods)} {route.path}"
+    for path, route in routes:
+        label = f"{sorted(route.methods)} {path}"
         if asyncio.iscoroutinefunction(route.endpoint) and _uses_db(route.dependant):
             bad.append(f"{label}: endpoint {route.endpoint.__name__}")
         bad += _async_db_users(route.dependant, label)

@@ -38,6 +38,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.route_table import iter_api_routes
 
 DEBUG_LOG_PATH = "/tmp/backend-test.log"
 FILE_LINE = "TEST ENDPOINT CALLED\n"
@@ -74,11 +75,10 @@ def _production_debug_flag_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _debug_routes() -> set[tuple[str, str]]:
     mounted: set[tuple[str, str]] = set()
-    for route in app.routes:
-        path = getattr(route, "path", None)
+    for path, route in iter_api_routes(app):
         if path not in DEBUG_PATHS:
             continue
-        methods = getattr(route, "methods", None) or set()
+        methods = route.methods or set()
         for method in methods:
             mounted.add((str(method).upper(), str(path)))
     return mounted

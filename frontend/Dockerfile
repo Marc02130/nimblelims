@@ -1,5 +1,5 @@
-# Build stage — uses Node 18 + npm 10.x (must match package-lock.json generation for `npm ci`)
-FROM node:18-alpine AS build
+# Build stage — uses Node 26 + npm 11.x (must match package-lock.json generation for `npm ci`)
+FROM node:26-alpine AS build
 
 WORKDIR /app
 
@@ -7,7 +7,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies (lockfile must be in sync; if `npm ci` fails after local `npm install`
-# with npm 11+, regenerate: docker run --rm -v "$PWD:/app" -w /app node:18-alpine npm install)
+# with a different npm major, regenerate: docker run --rm -v "$PWD:/app" -w /app node:26-alpine npm install)
 RUN npm ci
 
 # Copy source code

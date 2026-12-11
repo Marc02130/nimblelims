@@ -181,11 +181,8 @@ describe('BatchResultsEntryTable', () => {
       await user.type(rawResultInputs[0], '5.0'); // Below minimum
       
       await waitFor(() => {
-        // Check for validation error
-        const errorText = screen.queryByText(/pH is below minimum value/);
-        if (errorText) {
-          expect(errorText).toBeInTheDocument();
-        }
+        // Row summary and the field helper text both carry this message.
+        expect(screen.getAllByText(/pH is below minimum value/).length).toBeGreaterThan(0);
       });
     }
   });

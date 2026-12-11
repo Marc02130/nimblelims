@@ -105,7 +105,7 @@ npm install
 REACT_APP_API_URL=http://localhost:8000 npm start
 ```
 
-The frontend image builds with Node 18.
+The frontend image builds with Node 26.
 
 ## Tests
 
