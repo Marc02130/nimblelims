@@ -14,7 +14,7 @@ import {
   ListItem,
   ListItemText,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../services/apiService';
 
@@ -48,8 +48,9 @@ const ResetPassword: React.FC = () => {
     try {
       await apiService.confirmPasswordReset(token, values.new_password);
       setDone(true);
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error?.response?.data?.detail;
       if (detail?.code === 'password_complexity' && Array.isArray(detail.errors)) {
         setErrorsList(detail.errors);
         setError('Password does not meet the rules');
@@ -111,7 +112,7 @@ const ResetPassword: React.FC = () => {
                 {({ isValid }) => (
                   <Form>
                     <Field name="new_password">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="New password"
@@ -126,7 +127,7 @@ const ResetPassword: React.FC = () => {
                       )}
                     </Field>
                     <Field name="confirm_password">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Confirm new password"

@@ -11,7 +11,7 @@ import {
   Link,
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { useUser } from '../contexts/UserContext';
 
@@ -33,12 +33,13 @@ const Login: React.FC = () => {
       await login(values.username, values.password);
       setLoading(false);
       // Login successful - user state will update and App will redirect
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
       // Extract error message from various possible formats
       const errorMessage = 
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        err?.message ||
+        error?.response?.data?.detail ||
+        error?.response?.data?.message ||
+        error?.message ||
         'Login failed. Please check your credentials.';
       
       setError(errorMessage);
@@ -79,7 +80,7 @@ const Login: React.FC = () => {
             {({ isValid }) => (
               <Form>
                 <Field name="username">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Username"
@@ -94,7 +95,7 @@ const Login: React.FC = () => {
                 </Field>
 
                 <Field name="password">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Password"

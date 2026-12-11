@@ -23,8 +23,8 @@ import { apiService } from '../services/apiService';
 import { formatInstant } from '../utils/localDate';
 import { FillHeightPage, FillHeightTable } from '../components/common/FillHeightPage';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
   return fallback;
@@ -78,13 +78,13 @@ const RunsManagement: React.FC = () => {
   useEffect(() => {
     apiService
       .getExperimentTemplates({ page: 1, size: 500 })
-      .then((res: any) => setTemplates(res?.templates ?? []))
+      .then((res: { templates?: { id: string; name: string }[] }) => setTemplates(res?.templates ?? []))
       .catch(() => {});
     apiService
       .getAnalyses({ page: 1, size: 500, active: true })
-      .then((res: any) => {
-        const list = res?.analyses ?? (Array.isArray(res) ? res : []);
-        setAnalyses(list.map((a: any) => ({ id: a.id, name: a.name })));
+      .then((res: { analyses?: { id: string; name: string }[] }) => {
+        const list = res?.analyses ?? (Array.isArray(res) ? (res as { id: string; name: string }[]) : []);
+        setAnalyses(list.map((a) => ({ id: a.id, name: a.name })));
       })
       .catch(() => {});
   }, []);
@@ -105,7 +105,7 @@ const RunsManagement: React.FC = () => {
       const res = await apiService.getLimsRuns(params);
       setRuns(res?.runs ?? []);
       setPagination((p) => ({ ...p, total: res?.total ?? 0, pages: res?.pages ?? 1 }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to load runs'));
     } finally {
       setLoading(false);
@@ -129,7 +129,7 @@ const RunsManagement: React.FC = () => {
       setCreateTemplateId('');
       setCreateAnalysisId('');
       navigate(`/runs/${run.id}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to create run'));
     } finally {
       setCreating(false);

@@ -51,7 +51,7 @@ interface Role {
 const HelpManagement: React.FC = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [helpEntries, setHelpEntries] = useState<HelpEntry[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,11 +92,12 @@ const HelpManagement: React.FC = () => {
       const entries = helpData.help_entries || helpData || [];
       setHelpEntries(entries);
       setTotal(helpData.total || entries.length);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view help management');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load help entries');
+        setError(error.response?.data?.detail || 'Failed to load help entries');
       }
     } finally {
       setLoading(false);
@@ -156,8 +157,9 @@ const HelpManagement: React.FC = () => {
       await loadData();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete help entry');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete help entry');
       setDeleteDialogOpen(false);
     }
   };

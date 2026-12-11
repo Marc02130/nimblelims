@@ -68,13 +68,13 @@ const validationSchema = Yup.object({
     .min(1, 'At least one analysis is required')
     .test('unique-analyses', 'Each analysis can only be added once', function (analyses) {
       if (!analyses) return true;
-      const ids = analyses.map((a: any) => a.analysis_id);
+      const ids = analyses.map((a: { analysis_id?: string }) => a.analysis_id);
       return new Set(ids).size === ids.length;
     })
     .test('sequential', 'Sequences must be sequential starting from 1', function (analyses) {
       if (!analyses || analyses.length === 0) return true;
       const sequences = analyses
-        .map((a: any) => a.sequence)
+        .map((a: { sequence: number }) => a.sequence)
         .sort((a: number, b: number) => a - b);
       for (let i = 0; i < sequences.length; i++) {
         if (sequences[i] !== i + 1) return false;
@@ -140,8 +140,9 @@ const BatteryFormDialog: React.FC<BatteryFormDialogProps> = ({
       });
       
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save battery');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save battery');
     } finally {
       setLoading(false);
     }
@@ -160,7 +161,7 @@ const BatteryFormDialog: React.FC<BatteryFormDialogProps> = ({
         onSubmit={handleSubmit}
         context={{ existingNames, battery }}
       >
-        {({ values, errors, touched, handleChange, setFieldValue, isValid, dirty }) => (
+        {({ values, errors, touched, setFieldValue, isValid, dirty }) => (
           <Form>
             <DialogTitle>
               {isEdit ? 'Edit Test Battery' : 'Create Test Battery'}

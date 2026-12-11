@@ -18,8 +18,6 @@ Backward compat: Keeps "Project Alpha/Beta" aliases for existing UAT scripts.
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
-from datetime import datetime, timedelta
 
 import uuid
 
@@ -261,7 +259,7 @@ def upgrade() -> None:
     manager_role = connection.execute(sa.text("SELECT id FROM roles WHERE name = 'Lab Manager'")).fetchone()
     client_role = connection.execute(sa.text("SELECT id FROM roles WHERE name = 'Client'")).fetchone()
     
-    admin_role_id = str(admin_role[0]) if admin_role else 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+    _admin_role_id = str(admin_role[0]) if admin_role else 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
     tech_role_id = str(tech_role[0]) if tech_role else 'cccccccc-cccc-cccc-cccc-cccccccccccc'
     manager_role_id = str(manager_role[0]) if manager_role else 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
     client_role_id = str(client_role[0]) if client_role else 'dddddddd-dddd-dddd-dddd-dddddddddddd'
@@ -548,7 +546,7 @@ def upgrade() -> None:
     copies_ul = connection.execute(sa.text("SELECT id FROM units WHERE name = 'copies/µL' LIMIT 1")).fetchone()
     
     ng_ml_id = str(ng_ml[0]) if ng_ml else None
-    ng_ul_id = str(ng_ul[0]) if ng_ul else None
+    _ng_ul_id = str(ng_ul[0]) if ng_ul else None
     percent_id = str(percent[0]) if percent else None
     
     # Add EU/mL and copies/µL if they don't exist

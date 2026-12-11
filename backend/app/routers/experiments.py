@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.core.security import get_current_user
 from app.core.rbac import require_experiment_manage
 from app.services.experiment_service import ExperimentService
 from app.schemas.experiment import (

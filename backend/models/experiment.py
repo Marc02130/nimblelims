@@ -7,7 +7,7 @@ role_in_experiment, processing_conditions JSONB, replicate_number, and optional
 test_id/result_id for direct linking.
 """
 import uuid
-from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Index, Integer, UniqueConstraint
+from sqlalchemy import Column, String, DateTime, ForeignKey, Index, Integer, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func

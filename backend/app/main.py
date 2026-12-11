@@ -2,11 +2,16 @@
 FastAPI application for NimbleLims
 """
 from contextlib import asynccontextmanager
+import logging
+import sys
 
 from sqlalchemy.exc import IntegrityError, OperationalError
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.config import validate_security_config
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from app.core.config import CORS_ORIGINS, validate_security_config
+from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core.lab_time import (
     LAB_TIMEZONE_INVALID,
     LAB_TIMEZONE_UNSET,
@@ -16,7 +21,6 @@ from app.core.lab_time import (
 )
 from app.services.calculation_runtime import note_calculation_runtime_on_startup
 from app.routers import auth, samples, tests, containers, batches, results, aliquots, lists, projects, analyses, analytes, units, users, roles, permissions, clients, test_batteries, client_projects, custom_attributes, help, admin, sequences, workflows, experiments, lims_runs, sop_parse, lims_run_checklists, dose_response, field_definitions, eln_processes, eln_process_definitions, entries, sample_journey, instrument_catalog, instrument_ops, data_parsers, asked_for, work_orders, sample_type_transitions, ui_schema, config_schema, configuring_agent, reagents, lab_settings, result_entries, calculation_config
-import logging
 
 # S3: refuse missing/default JWT secret unless explicit local insecure flags.
 # The lab zone is checked in the lifespan, after Alembic, so importing this
@@ -58,10 +62,6 @@ app = FastAPI(
 )
 
 # Request logging middleware (S4: never log bodies — passwords / PII)
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-import sys
-
 class LoggingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Method + path only; do not read body or Authorization
@@ -76,13 +76,9 @@ app.add_middleware(LoggingMiddleware)
 
 # Body size cap. Added after LoggingMiddleware so it runs outside every
 # layer that reads the body; CORS stays outside it so a 413 keeps CORS headers.
-from app.core.request_limits import RequestBodyLimitMiddleware
-
 app.add_middleware(RequestBodyLimitMiddleware)
 
 # CORS middleware (credentials required for P4 cookie AuthN)
-from app.core.config import CORS_ORIGINS
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -159,7 +155,6 @@ logger.info("All routers registered")
 
 @app.get("/")
 async def root():
-    print("ROOT ENDPOINT HIT", file=sys.stderr, flush=True)
     return {"message": "NimbleLims API"}
 
 @app.exception_handler(LabTimezoneInvalid)
@@ -218,31 +213,4 @@ async def _lock_timeout_is_409(request: Request, exc: OperationalError):
 
 @app.get("/health")
 async def health_check():
-    import sys
-    print("=" * 50, file=sys.stderr, flush=True)
-    print("HEALTH CHECK ENDPOINT CALLED", file=sys.stderr, flush=True)
-    print("=" * 50, file=sys.stderr, flush=True)
     return {"status": "healthy"}
-
-@app.get("/test-log")
-async def test_log():
-    import sys
-    import os
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.write("TEST LOG ENDPOINT CALLED - IF YOU SEE THIS, LOGGING WORKS\n")
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.flush()
-    # Also write to a file to be absolutely sure
-    with open("/tmp/backend-test.log", "a") as f:
-        f.write("TEST ENDPOINT CALLED\n")
-        f.flush()
-    return {"message": "Check docker logs - you should see the message above"}
-
-@app.post("/test-login")
-async def test_login_endpoint():
-    import sys
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.write("TEST LOGIN ENDPOINT HIT\n")
-    sys.stderr.write("=" * 50 + "\n")
-    sys.stderr.flush()
-    return {"test": "login endpoint works"}

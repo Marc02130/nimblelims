@@ -27,7 +27,7 @@ COMPOSE_PARALLEL_LIMIT=1 docker compose up -d --build mcp
 
 `mcp` waits until `backend` is healthy. Container name is `lims-mcp`. Host port `8100`.
 
-Production overlay (`docker compose -f docker-compose.yml -f docker-compose.prod.yml`) puts this service on profile `mcp`, so a normal prod up does **not** start it. That stays off until Marc says otherwise. Enabling the profile publishes host port 8100:
+Production overlay (`docker compose -f docker-compose.yml -f docker-compose.prod.yml`) puts this service on profile `mcp`, so a normal production up does not start it. Enabling the profile publishes host port 8100:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile mcp up -d mcp

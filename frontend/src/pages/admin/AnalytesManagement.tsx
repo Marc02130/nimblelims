@@ -37,7 +37,7 @@ interface Analyte {
 }
 
 const AnalytesManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [analytes, setAnalytes] = useState<Analyte[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,11 +61,12 @@ const AnalytesManagement: React.FC = () => {
       // Handle both array return and paginated {analytes: [...]} wrapper
       const list = Array.isArray(analytesData) ? analytesData : (analytesData?.analytes || []);
       setAnalytes(list);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view analytes management');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load analytes');
+        setError(error.response?.data?.detail || 'Failed to load analytes');
       }
     } finally {
       setLoading(false);
@@ -143,11 +144,12 @@ const AnalytesManagement: React.FC = () => {
       await loadAnalytes();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete analyte that is referenced in analyses');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete analyte that is referenced in analyses');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete analyte');
+        setError(error.response?.data?.detail || 'Failed to delete analyte');
       }
       setDeleteDialogOpen(false);
     }

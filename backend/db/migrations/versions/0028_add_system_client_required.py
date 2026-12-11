@@ -17,7 +17,6 @@ Based on NimbleLIMS Technical Document Section 3: Security and RBAC.
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = '0028'
@@ -102,7 +101,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    connection = op.get_bind()
+    _connection = op.get_bind()
     
     # Remove CHECK constraint
     op.execute("""

@@ -2,11 +2,10 @@
 Batches router for NimbleLims
 """
 import os
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, contains_eager, joinedload
-from sqlalchemy import and_, or_, text, func
-from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from app.core.db_errors import unique_conflict
 from app.database import get_db
@@ -14,7 +13,7 @@ from models.batch import Batch, BatchContainer
 from models.container import Container, Contents, ContainerType
 from models.sample import Sample
 from models.test import Test
-from models.project import Project, ProjectUser
+from models.project import Project
 from models.user import User
 from models.list import ListEntry
 from app.schemas.batch import (
@@ -26,9 +25,8 @@ from app.schemas.batch import (
 from app.schemas.test import TestResponse
 from app.core.rbac import (
     require_batch_manage, require_batch_read, require_batch_update,
-    require_batch_delete, require_project_access, validate_client_access
+    require_batch_delete, validate_client_access
 )
-from app.core.security import get_current_user
 from app.core.patch_fields import explicit_updates
 from datetime import datetime, timezone
 
@@ -528,6 +526,34 @@ def validate_batch_compatibility(
     }
 
 
+def _ensure_batch_name_free(
+    db: Session,
+    name: str,
+    exclude_id: Optional[UUID] = None,
+) -> None:
+    """Refuse a name another batch the caller can read already uses.
+
+    There is no unique index on ``batches.name``: batches_access hides
+    batches whose samples the caller cannot reach, and a conflict on one of
+    those would confirm its name. The lookup runs under RLS, so it compares
+    against exactly the rows the caller can read. The advisory lock holds
+    until commit, so concurrent saves of one name are checked one after
+    another.
+    """
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"batches.name:{name}"},
+    )
+    query = db.query(Batch.id).filter(Batch.name == name)
+    if exclude_id is not None:
+        query = query.filter(Batch.id != exclude_id)
+    if query.first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Batch name already exists"
+        )
+
+
 @router.post("", response_model=BatchResponse, status_code=status.HTTP_201_CREATED)
 def create_batch(
     batch_data: BatchCreate,
@@ -549,7 +575,7 @@ def create_batch(
                 db=db,
                 start_date=batch_data.start_date
             )
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             batch_name = str(uuid.uuid4())
@@ -776,6 +802,8 @@ def create_batch(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=str(e)
             )
+
+    _ensure_batch_name_free(db, batch_name)
 
     # Create batch
     batch = Batch(
@@ -1019,11 +1047,13 @@ def create_batch_with_containers(
                 db=db,
                 start_date=batch_data.start_date
             )
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             batch_name = str(uuid.uuid4())
-    
+
+    _ensure_batch_name_free(db, batch_name)
+
     # Create batch
     batch = Batch(
         name=batch_name,
@@ -1077,7 +1107,7 @@ def add_container_to_batch(
     """
     Add a container to a batch.
     """
-    batch = _visible_batch_or_http(db, batch_id)
+    _batch = _visible_batch_or_http(db, batch_id)
     
     # Validate client access: check access to the container's sample's project
     container = db.query(Container).filter(
@@ -1201,6 +1231,9 @@ def update_batch(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=str(e)
             )
+
+    if update_data.get('name') is not None and update_data['name'] != batch.name:
+        _ensure_batch_name_free(db, update_data['name'], exclude_id=batch.id)
     
     # Update fields
     for field, value in update_data.items():

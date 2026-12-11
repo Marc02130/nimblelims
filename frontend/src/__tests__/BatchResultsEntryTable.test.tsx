@@ -152,7 +152,7 @@ describe('BatchResultsEntryTable', () => {
   });
 
   it('allows editing cell values', async () => {
-    const user = userEvent.setup();
+    const _user = userEvent.setup();
     render(<BatchResultsEntryTable {...defaultProps} />);
 
     await waitFor(() => {

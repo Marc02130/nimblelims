@@ -1,14 +1,13 @@
 """
 FieldDefinitions router for NimbleLIMS (new modeled fields system)
 """
-from typing import Optional, List
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from uuid import UUID
 
 from app.database import get_db
 from models.field_definition import FieldDefinition
-from models.list import List as ListModel
 from app.schemas.field_definition import (
     FieldDefinitionCreate,
     FieldDefinitionUpdate,

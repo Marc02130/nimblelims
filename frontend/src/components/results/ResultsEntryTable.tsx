@@ -20,16 +20,12 @@ import {
   Alert,
   CircularProgress,
   Chip,
-  Grid,
-  FormControlLabel,
-  Checkbox,
   Tooltip,
   IconButton,
 } from '@mui/material';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import {
   Save as SaveIcon,
-  Check as CheckIcon,
 } from '@mui/icons-material';
 import { apiService } from '../../services/apiService';
 import { useUser } from '../../contexts/UserContext';
@@ -42,7 +38,7 @@ interface CustomAttributeConfig {
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: Record<string, unknown>;
   description?: string;
   active: boolean;
 }
@@ -84,7 +80,7 @@ interface Test {
   id: string;
   sample_id: string;
   analysis_id?: string;
-  custom_attributes?: Record<string, any>;
+  custom_attributes?: Record<string, unknown>;
 }
 
 interface ResultsEntryTableProps {
@@ -112,9 +108,9 @@ const ResultsEntryTable: React.FC<ResultsEntryTableProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState(() => localDateString());
   const [success, setSuccess] = useState<string | null>(null);
-  const [qualifiers, setQualifiers] = useState<any[]>([]);
+  const [qualifiers, setQualifiers] = useState<{ id: string; name: string }[]>([]);
   const [customAttributeConfigs, setCustomAttributeConfigs] = useState<CustomAttributeConfig[]>([]);
-  const [loadingConfigs, setLoadingConfigs] = useState(false);
+  const [_loadingConfigs, setLoadingConfigs] = useState(false);
   const [workflowTemplates, setWorkflowTemplates] = useState<{ id: string; name: string }[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [applyTemplateLoading, setApplyTemplateLoading] = useState(false);
@@ -151,7 +147,7 @@ const ResultsEntryTable: React.FC<ResultsEntryTableProps> = ({
         active: true,
       });
       setCustomAttributeConfigs(response.configs || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error loading custom attribute configs:', err);
     } finally {
       setLoadingConfigs(false);
@@ -164,7 +160,7 @@ const ResultsEntryTable: React.FC<ResultsEntryTableProps> = ({
       // Analytes belong to the test's analysis; the endpoint takes an analysis id, not a test id.
       const data = await apiService.getAnalysisAnalytes(test?.analysis_id ?? testId);
       setAnalytes(data.sort((a: Analyte, b: Analyte) => a.display_order - b.display_order));
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to load analytes'));
     } finally {
       setLoading(false);
@@ -284,7 +280,7 @@ const ResultsEntryTable: React.FC<ResultsEntryTableProps> = ({
       // and replacing state with it broke the table (results.find on a non-array).
       onResultsSaved(savedResults);
       setSuccess('Results saved successfully');
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to save results'));
     } finally {
       setSaving(false);
@@ -303,8 +299,9 @@ const ResultsEntryTable: React.FC<ResultsEntryTableProps> = ({
       setApplyTemplateSuccess('Workflow executed successfully.');
       setSelectedTemplateId('');
       onTemplateApplied?.();
-    } catch (err: any) {
-      setApplyTemplateError(err.response?.data?.detail || err.message || 'Failed to execute workflow');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setApplyTemplateError((error.response?.data?.detail as string | undefined) || error.message || 'Failed to execute workflow');
     } finally {
       setApplyTemplateLoading(false);
     }
@@ -494,7 +491,7 @@ const ResultsEntryTable: React.FC<ResultsEntryTableProps> = ({
                               displayValue = value === true || value === 'true' ? 'Yes' : 'No';
                               break;
                             case 'date':
-                              displayValue = typeof value === 'string' ? value : new Date(value).toLocaleDateString();
+                              displayValue = typeof value === 'string' ? value : new Date(value as string | number | Date).toLocaleDateString();
                               break;
                             case 'number':
                               displayValue = String(value);

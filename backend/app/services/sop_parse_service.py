@@ -40,7 +40,6 @@ from app.services.configuring_agent_crypto import (
 from app.services.configuring_agent_llm import BadReply, ProviderError, complete, redact_ids
 from app.repositories.flexible_experiment_repository import (
     SopParseJobRepository,
-    InstrumentParserRepository,
     RobotWorklistConfigRepository,
 )
 from models.experiment import ExperimentTemplate
@@ -308,7 +307,6 @@ class SOPParseService:
 
         # P1: template-scoped parsers removed. SOP may still extract parser_config
         # for review, but Data parsers are configured separately (analysis × instrument|CRO).
-        parser = None
         _ = parser_cfg  # retained in job.result for future data-parser draft
 
         # Create RobotWorklistConfig (only if worklist steps present)

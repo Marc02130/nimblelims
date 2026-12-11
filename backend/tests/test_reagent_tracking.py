@@ -6,7 +6,6 @@ inactive lots can't be recorded as used, the lot number and expiry are copied
 onto the use, the four tables are registered in the Schema catalog (0090), and
 the configuring agent may add vendors/reagents but never lots or uses.
 """
-import asyncio
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -20,7 +19,7 @@ from app.services import configuring_agent_catalog as cat
 from app.services import configuring_agent_llm as llm
 from app.services import ui_schema_catalog as schema_catalog
 from models.flexible_experiment import LimsRun
-from models.reagent import Reagent, ReagentLot, ReagentUse, Vendor
+from models.reagent import Reagent, Vendor
 from tests.conftest import _get_or_create, _grant
 from models.user import Permission, Role, User
 

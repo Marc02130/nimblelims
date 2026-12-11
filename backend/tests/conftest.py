@@ -26,6 +26,24 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from testcontainers.postgres import PostgresContainer
 
+from app.main import app
+from app.database import get_db
+from app.core.bootstrap_roles import (
+    TEST_APP_PASSWORD,
+    TEST_MIGRATE_PASSWORD,
+    apply_init_extensions,
+    apply_zz_roles,
+    migrate_database_url,
+    run_privilege_snapshot,
+)
+from models.base import Base
+from models.user import User, Role, Permission, role_permissions
+from models.client import Client
+from app.core.security import get_password_hash
+
+# Import all models so Base.metadata is fully populated
+import models  # noqa: F401
+
 
 def reset_migrated_engine_sessions(engine) -> None:
     """Drop pooled connections that leaked SET ROLE lims_app.
@@ -125,24 +143,6 @@ def clear_0117_downgrade_blockers(engine) -> None:
                 text("UPDATE instrument_maintenance_events SET void_reason = NULL")
             )
 
-from app.main import app
-from app.database import get_db
-from app.core.bootstrap_roles import (
-    TEST_APP_PASSWORD,
-    TEST_MIGRATE_PASSWORD,
-    apply_init_extensions,
-    apply_zz_roles,
-    migrate_database_url,
-    run_privilege_snapshot,
-)
-from models.base import Base
-from models.user import User, Role, Permission, role_permissions
-from models.client import Client
-from app.core.security import get_password_hash
-
-# Import all models so Base.metadata is fully populated
-import models  # noqa: F401
-
 
 POSTGRES_IMAGE = "pgvector/pgvector:pg15"
 
@@ -216,6 +216,31 @@ def _install_access_functions(engine):
                 "REVOKE ALL ON FUNCTION public.batch_access_status(uuid) FROM PUBLIC"
             )
         )
+        # Container names are unique per stamped client_id (migrations 0138,
+        # 0141); without the trigger every row would share the NULL scope.
+        conn.execute(text("""
+            CREATE OR REPLACE FUNCTION public.stamp_owner_client_id()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                IF TG_OP = 'INSERT' THEN
+                    NEW.client_id := (
+                        SELECT u.client_id FROM public.users u WHERE u.id = NEW.created_by
+                    );
+                ELSE
+                    NEW.client_id := OLD.client_id;
+                END IF;
+                RETURN NEW;
+            END;
+            $$;
+        """))
+        conn.execute(text("DROP TRIGGER IF EXISTS containers_stamp_client_id ON containers"))
+        conn.execute(text(
+            "CREATE TRIGGER containers_stamp_client_id "
+            "BEFORE INSERT OR UPDATE ON containers "
+            "FOR EACH ROW EXECUTE FUNCTION public.stamp_owner_client_id()"
+        ))
         conn.commit()
 
 

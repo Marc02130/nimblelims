@@ -754,7 +754,7 @@ def _norm(value):
 
 
 def _current_values(db, user: User, method: str, path: str, body: Any) -> Optional[dict]:
-    from models.list import List as ListModel, ListEntry
+    from models.list import ListEntry
 
     match = re.match(r"^/lists/([^/]+)$", path)
     if method == "PATCH" and match:
@@ -1277,7 +1277,6 @@ def _resolve_source_body(db, data: dict) -> dict:
 
 
 def _resolve_instrument_body(db, data: dict) -> dict:
-    from models.instrument import Instrument
     from models.list import List, ListEntry
     from models.reagent import Vendor
 

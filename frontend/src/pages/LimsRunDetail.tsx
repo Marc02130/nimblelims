@@ -47,31 +47,43 @@ import StartCohortPanel from '../components/experiments/StartCohortPanel';
 import ReagentUsePanel from '../components/reagents/ReagentUsePanel';
 import InstrumentUsePanel from '../components/instruments/InstrumentUsePanel';
 
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+interface ApiErrorLike {
+  message?: string;
+  response?: {
+    status?: number;
+    data?: {
+      detail?: unknown;
+    };
+  };
+}
+
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const detail = (err as ApiErrorLike)?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (detail && typeof detail === 'object') {
-    if (detail.message) {
+    const obj = detail as { message?: string; errors?: string[]; code?: string };
+    if (obj.message) {
       const extra =
-        Array.isArray(detail.errors) && detail.errors.length
-          ? ` ${detail.errors.slice(0, 3).join('; ')}`
+        Array.isArray(obj.errors) && obj.errors.length
+          ? ` ${obj.errors.slice(0, 3).join('; ')}`
           : '';
-      return `${detail.message}${extra}`;
+      return `${obj.message}${extra}`;
     }
-    if (detail.code === 'promotion_conflict') {
+    if (obj.code === 'promotion_conflict') {
       return 'Publish blocked: result conflicts with another run or manual entry.';
     }
   }
-  if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
+  if (Array.isArray(detail) && detail.length > 0) return (detail[0] as { msg?: string } | undefined)?.msg || fallback;
   return fallback;
 };
 
 const REASON_MAX = 4000;
 
-const isAnalysisRequiredError = (err: any): boolean => {
-  const detail = err?.response?.data?.detail;
-  return (
-    err?.response?.status === 400 &&
+const isAnalysisRequiredError = (err: unknown): boolean => {
+  const error = err as ApiErrorLike;
+  const detail = error.response?.data?.detail as { code?: string } | undefined;
+  return Boolean(
+    error.response?.status === 400 &&
     detail &&
     typeof detail === 'object' &&
     (detail.code === 'analysis_required' || detail.code === 'analysis_required_ack')
@@ -130,7 +142,14 @@ const LimsRunDetail: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
-  const [dataRows, setDataRows] = useState<any[]>([]);
+  const [dataRows, setDataRows] = useState<Array<{
+    id: string;
+    well_position?: string;
+    sample_key?: string;
+    sample_id?: string;
+    link_note?: string;
+    row_data?: unknown;
+  }>>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [analyses, setAnalyses] = useState<{ id: string; name: string }[]>([]);
@@ -168,13 +187,13 @@ const LimsRunDetail: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const res: any = await apiService.getAnalyses({
+        const res = (await apiService.getAnalyses({
           page: 1,
           size: 500,
           active: true,
-        });
-        const list = res?.analyses ?? (Array.isArray(res) ? res : []);
-        setAnalyses(list.map((a: any) => ({ id: a.id, name: a.name })));
+        })) as { analyses?: { id: string; name: string }[] };
+        const list = res?.analyses ?? (Array.isArray(res) ? (res as { id: string; name: string }[]) : []);
+        setAnalyses(list.map((a) => ({ id: a.id, name: a.name })));
       } catch {
         /* ignore */
       }
@@ -186,7 +205,7 @@ const LimsRunDetail: React.FC = () => {
     if (run && run.status !== 'draft' && run.status !== 'ordered') return;
     apiService
       .getInstrumentTypes()
-      .then((rows: any) => setStartTypes((rows || []).filter((t: any) => t.active !== false)))
+      .then((rows: { id: string; name: string; active?: boolean }[] | null | undefined) => setStartTypes((rows || []).filter((t) => t.active !== false)))
       .catch(() => setStartTypes([]));
   }, [run?.experiment_template_id, run?.status]);
 
@@ -197,7 +216,7 @@ const LimsRunDetail: React.FC = () => {
       setError(null);
       const data = await apiService.getLimsRun(runId);
       setRun(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to load run'));
     } finally {
       setLoading(false);
@@ -228,7 +247,7 @@ const LimsRunDetail: React.FC = () => {
     try {
       const updated = await apiService.updateLimsRun(runId, { analysis_id: analysisId });
       setRun(updated);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to update analysis'));
     } finally {
       setSavingAnalysis(false);
@@ -264,7 +283,7 @@ const LimsRunDetail: React.FC = () => {
       });
       setNoAnalysisDialog(false);
       await loadRun();
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (isAnalysisRequiredError(err)) {
         setNoAnalysisDialog(true);
       } else {
@@ -292,7 +311,7 @@ const LimsRunDetail: React.FC = () => {
     try {
       const preview = await apiService.getLimsRunPromotionPreview(runId);
       setPublishPreview(preview);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setPublishPreviewError(apiErrorMsg(err, 'Failed to load promotion preview'));
     } finally {
       setPublishPreviewLoading(false);
@@ -313,9 +332,10 @@ const LimsRunDetail: React.FC = () => {
         `Published. Results: ${created} created, ${updated} updated.`,
       );
       await loadRun();
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const status = error?.response?.status;
+      const detail = error?.response?.data?.detail;
       // Surface 409 conflicts in-dialog when possible
       if (status === 409 && detail?.preview) {
         setPublishPreview(detail.preview as PromotionPreview);
@@ -333,13 +353,20 @@ const LimsRunDetail: React.FC = () => {
     setImportError(null);
     setImportResult(null);
     try {
-      const list: any = await apiService.getDataParsers({
+      const list = (await apiService.getDataParsers({
         active_only: true,
         analysis_id: run.analysis_id || undefined,
-      });
-      const arr = Array.isArray(list) ? list : [];
+      })) as unknown;
+      const arr = Array.isArray(list) ? (list as Array<{
+        id?: unknown;
+        name?: unknown;
+        version?: number;
+        instrument_id?: string | null;
+        cro_source_id?: string | null;
+        instrument_type_id?: string | null;
+      }>) : [];
       setParsers(
-        arr.map((p: any) => ({
+        arr.map((p) => ({
           id: String(p.id),
           name: String(p.name),
           version: p.version,
@@ -348,7 +375,7 @@ const LimsRunDetail: React.FC = () => {
           instrument_type_id: p.instrument_type_id || null,
         })),
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       setParsers([]);
       setImportError(apiErrorMsg(err, 'Failed to load parsers'));
     }
@@ -372,7 +399,7 @@ const LimsRunDetail: React.FC = () => {
       setActiveTab(1);
       await loadData();
       await loadRun();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setImportError(apiErrorMsg(err, 'Import failed'));
     } finally {
       setImporting(false);
@@ -390,7 +417,7 @@ const LimsRunDetail: React.FC = () => {
         'Run failed. Imported rows were kept. Rerun every sample on this plate.',
       );
       await loadRun();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFailError(apiErrorMsg(err, 'Could not fail the run'));
     } finally {
       setFailing(false);
@@ -404,7 +431,7 @@ const LimsRunDetail: React.FC = () => {
     try {
       const created = await apiService.createLimsRunRerun(runId);
       navigate(`/runs/${created.id}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to create rerun'));
     } finally {
       setRerunning(false);
@@ -430,7 +457,7 @@ const LimsRunDetail: React.FC = () => {
       else if (action === 'review') await apiService.reviewLimsRun(runId);
       else if (action === 'cancel') await apiService.cancelLimsRun(runId);
       await loadRun();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, `Failed to ${action} run`));
     } finally {
       setTransitioning(false);
@@ -480,7 +507,7 @@ const LimsRunDetail: React.FC = () => {
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
         <Typography variant="h4">{run.name}</Typography>
-        <Chip label={statusLabel(run.status)} color={statusColor(run.status) as any} />
+        <Chip label={statusLabel(run.status)} color={statusColor(run.status)} />
         {run.analysis_id ? (
           <Chip size="small" color="primary" variant="outlined" label={`Analysis: ${analysisName}`} />
         ) : (
@@ -849,19 +876,19 @@ const LimsRunDetail: React.FC = () => {
             <Typography variant="h6" sx={{ mb: 2 }}>
               Imported Data ({dataRows.length} rows)
             </Typography>
-            {dataRows.some((row: any) => row.link_note && !row.sample_id) && (
+            {dataRows.some((row) => row.link_note && !row.sample_id) && (
               <Alert severity="warning" sx={{ mb: 2 }} data-testid="unmatched-summary">
-                {dataRows.filter((row: any) => row.link_note && !row.sample_id).length} row
-                {dataRows.filter((row: any) => row.link_note && !row.sample_id).length === 1
+                {dataRows.filter((row) => row.link_note && !row.sample_id).length} row
+                {dataRows.filter((row) => row.link_note && !row.sample_id).length === 1
                   ? ''
                   : 's'}{' '}
                 did not match a sample on this run. Those rows are kept.
               </Alert>
             )}
-            {dataRows.some((row: any) => row.link_note && row.sample_id) && (
+            {dataRows.some((row) => row.link_note && row.sample_id) && (
               <Alert severity="info" sx={{ mb: 2 }} data-testid="link-flag-summary">
-                {dataRows.filter((row: any) => row.link_note && row.sample_id).length} row
-                {dataRows.filter((row: any) => row.link_note && row.sample_id).length === 1
+                {dataRows.filter((row) => row.link_note && row.sample_id).length} row
+                {dataRows.filter((row) => row.link_note && row.sample_id).length === 1
                   ? ''
                   : 's'}{' '}
                 linked with a note. Check the note on each row.
@@ -884,7 +911,7 @@ const LimsRunDetail: React.FC = () => {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {dataRows.map((row: any) => (
+                    {dataRows.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell>{row.well_position ?? '—'}</TableCell>
                         <TableCell>
@@ -1023,7 +1050,7 @@ const LimsRunDetail: React.FC = () => {
                 setSubstituteOpen(false);
                 setSuccessMsg('Instrument type substituted for this run.');
                 await loadRun();
-              } catch (err: any) {
+              } catch (err: unknown) {
                 setError(apiErrorMsg(err, 'Could not substitute instrument type'));
               } finally {
                 setSubstituting(false);

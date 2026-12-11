@@ -178,6 +178,21 @@ const CSRF_COOKIE = 'nimble_csrf';
 const CSRF_HEADER = 'X-CSRF-Token';
 const MUTATING = new Set(['post', 'put', 'patch', 'delete']);
 
+/** Axios may hand us AxiosHeaders (.set/.delete) or a plain header object. */
+type MutableHeaders = {
+  set?: (name: string, value: string) => void;
+  delete?: (name: string) => void;
+};
+
+type UnwrappedAnalyses<T> =
+  T extends readonly unknown[]
+    ? T
+    : T extends { analyses?: infer A }
+      ? A extends readonly unknown[]
+        ? A
+        : []
+      : [];
+
 export class ApiService {
   private api: AxiosInstance;
 
@@ -198,21 +213,24 @@ export class ApiService {
         if (MUTATING.has(method)) {
           const csrf = readCookie(CSRF_COOKIE);
           if (csrf) {
-            if (config.headers && typeof (config.headers as any).set === 'function') {
-              (config.headers as any).set(CSRF_HEADER, csrf);
+            const headers = config.headers as MutableHeaders | undefined;
+            if (config.headers && typeof headers?.set === 'function') {
+              headers.set(CSRF_HEADER, csrf);
             } else if (config.headers) {
-              (config.headers as any)[CSRF_HEADER] = csrf;
+              (config.headers as Record<string, unknown>)[CSRF_HEADER] = csrf;
             }
           }
         }
         // Default Content-Type is application/json. For FormData the browser must set
         // multipart/form-data WITH boundary — otherwise FastAPI returns 422 on File/Form.
         if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
-          if (config.headers && typeof (config.headers as any).set === 'function') {
-            (config.headers as any).delete('Content-Type');
+          const headers = config.headers as MutableHeaders | undefined;
+          if (config.headers && typeof headers?.set === 'function') {
+            (headers as { delete: (name: string) => void }).delete('Content-Type');
           } else if (config.headers) {
-            delete (config.headers as any)['Content-Type'];
-            delete (config.headers as any)['content-type'];
+            const rawHeaders = config.headers as Record<string, unknown>;
+            delete rawHeaders['Content-Type'];
+            delete rawHeaders['content-type'];
           }
         }
         return config;
@@ -336,7 +354,7 @@ export class ApiService {
     return response.data;
   }
 
-  async createSample(sampleData: any) {
+  async createSample(sampleData: unknown) {
     const response: AxiosResponse = await this.api.post('/samples', sampleData);
     return response.data;
   }
@@ -364,7 +382,7 @@ export class ApiService {
     return response.data;
   }
 
-  async updateSample(id: string, sampleData: any) {
+  async updateSample(id: string, sampleData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/samples/${id}`, sampleData);
     return response.data;
   }
@@ -414,19 +432,23 @@ export class ApiService {
     return response.data;
   }
 
-  async createTest(testData: any) {
+  async createTest(testData: unknown) {
     const response: AxiosResponse = await this.api.post('/tests', testData);
     return response.data;
   }
 
-  async updateTest(id: string, testData: any) {
+  async updateTest(id: string, testData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/tests/${id}`, testData);
     return response.data;
   }
 
   // Container endpoints
   async getContainers(filters?: { type_id?: string; parent_container_id?: string; project_ids?: string[] }) {
-    const params: any = { ...filters };
+    const params: {
+      type_id?: string;
+      parent_container_id?: string;
+      project_ids?: string | string[];
+    } = { ...filters };
     // Handle project_ids array for cross-project queries
     if (filters?.project_ids && Array.isArray(filters.project_ids)) {
       params.project_ids = filters.project_ids.join(',');
@@ -442,18 +464,18 @@ export class ApiService {
     return response.data;
   }
 
-  async createContainer(containerData: any) {
+  async createContainer(containerData: unknown) {
     const response: AxiosResponse = await this.api.post('/containers', containerData);
     return response.data;
   }
 
-  async updateContainer(id: string, containerData: any) {
+  async updateContainer(id: string, containerData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/containers/${id}`, containerData);
     return response.data;
   }
 
   // Contents endpoints
-  async createContent(containerId: string, contentData: any) {
+  async createContent(containerId: string, contentData: unknown) {
     const response: AxiosResponse = await this.api.post(`/containers/${containerId}/contents`, contentData);
     return response.data;
   }
@@ -709,18 +731,25 @@ export class ApiService {
    * Normalize getAnalyses() payload to a plain list.
    * Backend returns { analyses, total, page, size, pages }; some callers still expect an array.
    */
-  static unwrapAnalysesList(response: any): any[] {
-    if (!response) return [];
-    if (Array.isArray(response)) return response;
-    if (Array.isArray(response.analyses)) return response.analyses;
-    return [];
+  static unwrapAnalysesList<T>(response: T): UnwrappedAnalyses<T> {
+    if (!response) return [] as UnwrappedAnalyses<T>;
+    if (Array.isArray(response)) return response as UnwrappedAnalyses<T>;
+    if (
+      typeof response === 'object' &&
+      response !== null &&
+      'analyses' in response &&
+      Array.isArray((response as { analyses?: unknown }).analyses)
+    ) {
+      return (response as { analyses: UnwrappedAnalyses<T> }).analyses;
+    }
+    return [] as UnwrappedAnalyses<T>;
   }
 
   /**
    * Turn FastAPI/axios errors into a string safe for React text nodes.
    * Validation 422 bodies are arrays of { type, loc, msg, input, ctx }.
    */
-  static formatError(err: any, fallback: string): string {
+  static formatError(err: unknown, fallback: string): string {
     return apiErrorText(err, fallback);
   }
 
@@ -729,12 +758,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createAnalysis(analysisData: any) {
+  async createAnalysis(analysisData: unknown) {
     const response: AxiosResponse = await this.api.post('/analyses', analysisData);
     return response.data;
   }
 
-  async updateAnalysis(id: string, analysisData: any) {
+  async updateAnalysis(id: string, analysisData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/analyses/${id}`, analysisData);
     return response.data;
   }
@@ -797,12 +826,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createAnalysisAnalyteRule(analysisId: string, ruleData: any) {
+  async createAnalysisAnalyteRule(analysisId: string, ruleData: unknown) {
     const response: AxiosResponse = await this.api.post(`/analyses/${analysisId}/analyte-rules`, ruleData);
     return response.data;
   }
 
-  async updateAnalysisAnalyteRule(analysisId: string, analyteId: string, ruleData: any) {
+  async updateAnalysisAnalyteRule(analysisId: string, analyteId: string, ruleData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/analyses/${analysisId}/analyte-rules/${analyteId}`, ruleData);
     return response.data;
   }
@@ -824,12 +853,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createUnit(unitData: any) {
+  async createUnit(unitData: unknown) {
     const response: AxiosResponse = await this.api.post('/units', unitData);
     return response.data;
   }
 
-  async updateUnit(id: string, unitData: any) {
+  async updateUnit(id: string, unitData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/units/${id}`, unitData);
     return response.data;
   }
@@ -1133,7 +1162,7 @@ export class ApiService {
     return response.data;
   }
 
-  async createDataParser(data: any) {
+  async createDataParser(data: unknown) {
     const response: AxiosResponse = await this.api.post('/v1/data-parsers', data);
     return response.data;
   }
@@ -1143,7 +1172,7 @@ export class ApiService {
     return response.data;
   }
 
-  async createDataParserVersion(versionGroupId: string, data: any) {
+  async createDataParserVersion(versionGroupId: string, data: unknown) {
     const response: AxiosResponse = await this.api.post(
       `/v1/data-parsers/groups/${versionGroupId}/versions`,
       data
@@ -1151,7 +1180,7 @@ export class ApiService {
     return response.data;
   }
 
-  async testDataParserConfig(parserConfig: any, files: File[]) {
+  async testDataParserConfig(parserConfig: unknown, files: File[]) {
     const form = new FormData();
     form.append('parser_config', JSON.stringify(parserConfig));
     // Same field name repeated — FastAPI List[UploadFile] = File(...)
@@ -1188,12 +1217,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createContainerType(containerTypeData: any) {
+  async createContainerType(containerTypeData: unknown) {
     const response: AxiosResponse = await this.api.post('/containers/types', containerTypeData);
     return response.data;
   }
 
-  async updateContainerType(id: string, containerTypeData: any) {
+  async updateContainerType(id: string, containerTypeData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/containers/types/${id}`, containerTypeData);
     return response.data;
   }
@@ -1209,12 +1238,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createList(listData: any) {
+  async createList(listData: unknown) {
     const response: AxiosResponse = await this.api.post('/lists', listData);
     return response.data;
   }
 
-  async updateList(id: string, listData: any) {
+  async updateList(id: string, listData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/lists/${id}`, listData);
     return response.data;
   }
@@ -1224,12 +1253,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createListEntry(listName: string, entryData: any) {
+  async createListEntry(listName: string, entryData: unknown) {
     const response: AxiosResponse = await this.api.post(`/lists/${listName}/entries`, entryData);
     return response.data;
   }
 
-  async updateListEntry(listName: string, entryId: string, entryData: any) {
+  async updateListEntry(listName: string, entryId: string, entryData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/lists/${listName}/entries/${entryId}`, entryData);
     return response.data;
   }
@@ -1261,7 +1290,7 @@ export class ApiService {
     client_id: string;
     client_project_id?: string;
     status: string;
-    custom_attributes?: Record<string, any>;
+    custom_attributes?: Record<string, unknown>;
   }) {
     const response: AxiosResponse = await this.api.post('/projects', projectData);
     return response.data;
@@ -1274,7 +1303,7 @@ export class ApiService {
     client_id?: string;
     client_project_id?: string;
     status?: string;
-    custom_attributes?: Record<string, any>;
+    custom_attributes?: Record<string, unknown>;
     active?: boolean;
   }) {
     const response: AxiosResponse = await this.api.patch(`/projects/${id}`, projectData);
@@ -1287,12 +1316,12 @@ export class ApiService {
   }
 
   // Aliquot/Derivative endpoints
-  async createAliquot(aliquotData: any) {
+  async createAliquot(aliquotData: unknown) {
     const response: AxiosResponse = await this.api.post('/aliquots', aliquotData);
     return response.data;
   }
 
-  async createDerivative(derivativeData: any) {
+  async createDerivative(derivativeData: unknown) {
     const response: AxiosResponse = await this.api.post('/aliquots/derivative', derivativeData);
     return response.data;
   }
@@ -1312,7 +1341,7 @@ export class ApiService {
     return response.data;
   }
 
-  async createBatch(batchData: any) {
+  async createBatch(batchData: unknown) {
     const response: AxiosResponse = await this.api.post('/batches', batchData);
     return response.data;
   }
@@ -1322,7 +1351,7 @@ export class ApiService {
     return response.data;
   }
 
-  async updateBatch(id: string, batchData: any) {
+  async updateBatch(id: string, batchData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/batches/${id}`, batchData);
     return response.data;
   }
@@ -1332,7 +1361,7 @@ export class ApiService {
     return response.data;
   }
 
-  async addContainerToBatch(batchId: string, containerData: any) {
+  async addContainerToBatch(batchId: string, containerData: unknown) {
     const response: AxiosResponse = await this.api.post(`/batches/${batchId}/containers`, containerData);
     return response.data;
   }
@@ -1350,12 +1379,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createResult(resultData: any) {
+  async createResult(resultData: unknown) {
     const response: AxiosResponse = await this.api.post('/results', resultData);
     return response.data;
   }
 
-  async updateResult(id: string, resultData: any) {
+  async updateResult(id: string, resultData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/results/${id}`, resultData);
     return response.data;
   }
@@ -1367,7 +1396,7 @@ export class ApiService {
     return response.data;
   }
 
-  async enterBatchResults(batchId: string, resultsData: any) {
+  async enterBatchResults(batchId: string, resultsData: unknown) {
     // US-28: Batch Results Entry endpoint
     const response: AxiosResponse = await this.api.post(`/results/batch`, resultsData);
     return response.data;
@@ -1388,12 +1417,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createAnalyte(analyteData: any) {
+  async createAnalyte(analyteData: unknown) {
     const response: AxiosResponse = await this.api.post('/analytes', analyteData);
     return response.data;
   }
 
-  async updateAnalyte(id: string, analyteData: any) {
+  async updateAnalyte(id: string, analyteData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/analytes/${id}`, analyteData);
     return response.data;
   }
@@ -1475,12 +1504,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createUser(userData: any) {
+  async createUser(userData: unknown) {
     const response: AxiosResponse = await this.api.post('/users', userData);
     return response.data;
   }
 
-  async updateUser(id: string, userData: any) {
+  async updateUser(id: string, userData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/users/${id}`, userData);
     return response.data;
   }
@@ -1496,12 +1525,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createRole(roleData: any) {
+  async createRole(roleData: unknown) {
     const response: AxiosResponse = await this.api.post('/roles', roleData);
     return response.data;
   }
 
-  async updateRole(id: string, roleData: any) {
+  async updateRole(id: string, roleData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/roles/${id}`, roleData);
     return response.data;
   }
@@ -1529,12 +1558,12 @@ export class ApiService {
     return response.data;
   }
 
-  async createPermission(permissionData: any) {
+  async createPermission(permissionData: unknown) {
     const response: AxiosResponse = await this.api.post('/permissions', permissionData);
     return response.data;
   }
 
-  async updatePermission(id: string, permissionData: any) {
+  async updatePermission(id: string, permissionData: unknown) {
     const response: AxiosResponse = await this.api.patch(`/permissions/${id}`, permissionData);
     return response.data;
   }
@@ -1556,7 +1585,7 @@ export class ApiService {
     name: string;
     description?: string;
     abbreviation?: string;
-    billing_info?: Record<string, any>;
+    billing_info?: Record<string, unknown>;
   }) {
     const response: AxiosResponse = await this.api.post('/clients', clientData);
     return response.data;
@@ -1566,7 +1595,7 @@ export class ApiService {
     name?: string;
     description?: string;
     abbreviation?: string;
-    billing_info?: Record<string, any>;
+    billing_info?: Record<string, unknown>;
     active?: boolean;
   }) {
     const response: AxiosResponse = await this.api.patch(`/clients/${id}`, clientData);
@@ -1640,7 +1669,7 @@ export class ApiService {
     data_type: 'text' | 'number' | 'date' | 'boolean' | 'list';
     source_list_id?: string;
     is_required?: boolean;
-    validation_rules?: Record<string, any>;
+    validation_rules?: Record<string, unknown>;
     description?: string;
     active?: boolean;
     is_materialized_column?: boolean;
@@ -1659,7 +1688,7 @@ export class ApiService {
       data_type?: 'text' | 'number' | 'date' | 'boolean' | 'list';
       source_list_id?: string;
       is_required?: boolean;
-      validation_rules?: Record<string, any>;
+      validation_rules?: Record<string, unknown>;
       description?: string;
       active?: boolean;
     }
@@ -1775,7 +1804,14 @@ export class ApiService {
     page?: number;
     size?: number;
   }) {
-    const config: any = {};
+    const config: {
+      params?: {
+        role?: string;
+        section?: string;
+        page?: number;
+        size?: number;
+      };
+    } = {};
     if (filters && Object.keys(filters).length > 0) {
       config.params = filters;
       // Normalize role to slug format if provided (e.g., 'Lab Technician' -> 'lab-technician', 'Lab Manager' -> 'lab-manager')

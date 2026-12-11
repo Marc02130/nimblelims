@@ -5,10 +5,6 @@ import {
   CardContent,
   Typography,
   Button,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Alert,
   CircularProgress,
   Grid,
@@ -19,7 +15,6 @@ import {
   Tooltip,
 } from '@mui/material';
 import {
-  PlayArrow as PlayArrowIcon,
   CheckCircle as CheckCircleIcon,
 } from '@mui/icons-material';
 import ResultsEntryTable from './ResultsEntryTable';
@@ -41,7 +36,7 @@ interface Test {
   status: string;
   analysis_id: string;
   sample_id: string;
-  custom_attributes?: Record<string, any>;
+  custom_attributes?: Record<string, unknown>;
 }
 
 interface Sample {
@@ -89,12 +84,17 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({ batchId, onBack }) 
       // Extract samples from containers
       const allSamples: Sample[] = [];
       const containers = Array.isArray(containersData) ? containersData : [];
-      containers.forEach((container: any) => {
+      containers.forEach((container) => {
         const contents = Array.isArray(container.contents) ? container.contents : [];
-        contents.forEach((content: any) => {
+        contents.forEach((content: {
+          sample_id?: string;
+          sample_name?: string;
+          qc_type?: string;
+          sample?: { qc_type?: string };
+        }) => {
           allSamples.push({
-            id: content.sample_id,
-            name: content.sample_name,
+            id: content.sample_id as string,
+            name: content.sample_name as string,
             container_id: container.id,
             row: container.row,
             column: container.column,
@@ -112,35 +112,17 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({ batchId, onBack }) 
       if (tests.length > 0) {
         setSelectedTest(tests[0].id);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to load batch data'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleTestChange = (testId: string) => {
-    setSelectedTest(testId);
-    setResultsSaved(false);
-  };
-
-  const handleResultsSaved = (results?: any[]) => {
+  const handleResultsSaved = (_results?: unknown) => {
     setResultsSaved(true);
     // Refresh batch data to get updated statuses
     loadBatchData();
-  };
-
-  const getTestStatusColor = (status: string) => {
-    switch (status) {
-      case 'In Process':
-        return 'primary';
-      case 'In Analysis':
-        return 'warning';
-      case 'Complete':
-        return 'success';
-      default:
-        return 'default';
-    }
   };
 
   const getBatchStatusColor = (status: string) => {
@@ -198,7 +180,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({ batchId, onBack }) 
             </Tooltip>
             <Chip
               label={batch?.status}
-              color={getBatchStatusColor(batch?.status || '') as any}
+              color={getBatchStatusColor(batch?.status || '')}
             />
           </Box>
 

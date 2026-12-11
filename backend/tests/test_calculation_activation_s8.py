@@ -315,9 +315,9 @@ def test_the_agent_cannot_delete_a_configuration_or_run_one() -> None:
 
 def test_the_agent_route_formats_list_the_two_routes_and_say_a_proposal_is_inactive() -> None:
     rows = {f"{r['method']} {r['path']}": r for r in route_formats()}
-    config_row = rows[f"PUT /v1/analyses/{{analysis_id}}/analytes/{{analyte_id}}/calculation-config"]
+    config_row = rows["PUT /v1/analyses/{analysis_id}/analytes/{analyte_id}/calculation-config"]
     assert "never active" in config_row["body"] and "Admin" in config_row["body"]
-    assert f"POST /v1/analyses/{{analysis_id}}/analytes/{{analyte_id}}/calculation-config/test-cases" in rows
+    assert "POST /v1/analyses/{analysis_id}/analytes/{analyte_id}/calculation-config/test-cases" in rows
     text = route_formats_text()
     assert "activate" not in text.lower().replace("never active, and only an admin activates it", "")
 

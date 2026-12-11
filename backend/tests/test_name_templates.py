@@ -1,22 +1,16 @@
 """
 Tests for name templates endpoints and name generation
 """
-import pytest
-from tests._fk_helpers import scratch_entry_id, scratch_list_id
+from tests._fk_helpers import scratch_list_id
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from models.name_template import NameTemplate
 from models.sample import Sample
 from models.project import Project
-from models.batch import Batch
-from models.analysis import Analysis
-from models.container import Container
 from models.client import Client
-from models.list import List, ListEntry
-from app.core.security import create_access_token
+from models.list import ListEntry
 from app.core.name_generation import (
-    generate_name, generate_name_for_sample, generate_name_for_project,
-    generate_name_for_batch, generate_name_for_analysis, generate_name_for_container,
+    generate_name, generate_name_for_sample, generate_name_for_batch, generate_name_for_analysis, generate_name_for_container,
     check_name_uniqueness
 )
 from app.core import lab_time

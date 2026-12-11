@@ -8,13 +8,10 @@ from app.database import get_db
 from models.user import User, Role, Permission, role_permissions
 from app.schemas.user import (
     RoleResponse,
-    RoleWithPermissionsResponse,
     RoleCreate,
     RoleUpdate,
     RolePermissionsUpdate,
     PermissionResponse,
-    PermissionCreate,
-    PermissionUpdate,
 )
 from app.core.security import get_user_permissions
 from app.core.rbac import (

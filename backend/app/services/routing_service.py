@@ -10,6 +10,7 @@ from psycopg2.extras import NumericRange
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.security import get_user_permissions
 from app.services.asked_for_service import AskedForService, deny_client_write
 from models.entry import ELNProcessDefinition, ELNProcessDefinitionStep
 from models.experiment import ExperimentTemplate
@@ -20,6 +21,7 @@ from models.work_order import RoutingMap, StepAcceptedSampleType, WorkOrder
 logger = logging.getLogger(__name__)
 
 ROUTE_SAMPLE_TYPE = "route_sample_type"
+CATALOG_EDIT = "config:edit"
 
 
 def _type_error(message: str) -> HTTPException:
@@ -323,6 +325,19 @@ class RoutingService:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Process definition step not found")
         return step
 
+    def _require_catalog_edit(self) -> None:
+        """Step allow-lists feed routing_map, so they are shared catalog data.
+
+        Must match the write policies on
+        eln_process_definition_step_accepted_sample_types (0141).
+        """
+        user = self.user
+        if user is None or CATALOG_EDIT not in set(get_user_permissions(user, self.db)):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission '{CATALOG_EDIT}' required",
+            )
+
     def read_definition_step_accepted_types(
         self, definition_id: UUID, step_id: UUID
     ) -> List[UUID]:
@@ -337,6 +352,7 @@ class RoutingService:
         definition_id: Optional[UUID] = None,
     ) -> List[UUID]:
         step = self._definition_step(step_id, definition_id)
+        self._require_catalog_edit()
         existing = (
             self.db.query(StepAcceptedSampleType)
             .filter(StepAcceptedSampleType.step_id == step.id)

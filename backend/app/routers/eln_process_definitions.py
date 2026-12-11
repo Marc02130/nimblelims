@@ -3,7 +3,7 @@ ELN Process Definitions API — /api/v1/eln-process-definitions
 
 Phase 3 Decision #6: first-class reusable process definitions.
 """
-from typing import Optional, List
+from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session

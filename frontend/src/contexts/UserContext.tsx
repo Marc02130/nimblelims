@@ -43,7 +43,18 @@ interface UserProviderProps {
   children: ReactNode;
 }
 
-const mapUser = (userData: any, mustChange?: boolean): User => ({
+interface CurrentUserPayload {
+  id: string;
+  username: string;
+  email: string;
+  role: string;
+  permissions: string[];
+  client_id?: string;
+  must_change_password?: boolean;
+  timezone_configured?: boolean;
+}
+
+const mapUser = (userData: CurrentUserPayload, mustChange?: boolean): User => ({
   id: userData.id,
   username: userData.username,
   email: userData.email,
@@ -75,9 +86,17 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
         setUser(mapped);
         setMustChangePassword(Boolean(mapped.must_change_password));
       })
-      .catch((err: any) => {
-        const detail = err?.response?.data?.detail;
-        if (detail?.code === 'password_change_required') {
+      .catch((err: unknown) => {
+        const error = err as {
+          message?: string;
+          response?: { status?: number; data?: { detail?: unknown; message?: string } };
+        };
+        const detail = error.response?.data?.detail;
+        const code =
+          detail !== null && typeof detail === 'object' && 'code' in detail
+            ? (detail as { code?: unknown }).code
+            : undefined;
+        if (code === 'password_change_required') {
           setMustChangePassword(true);
           setUser({
             id: '',

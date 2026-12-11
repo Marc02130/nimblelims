@@ -1,11 +1,11 @@
 """
 Samples router for NimbleLims
 """
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, func, case, text, literal_column
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import cast
 from app.database import get_db
@@ -22,20 +22,28 @@ from app.schemas.sample import (
 )
 from app.core.rbac import (
     require_sample_create, require_sample_read, require_sample_update,
-    require_sample_delete, require_project_access, validate_client_access
+    require_sample_delete, validate_client_access
 )
-from app.core.security import get_current_user, set_current_user_id
+from app.core.security import set_current_user_id
 from app.core.patch_fields import explicit_updates
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.core.db_errors import (
+    RECORD_EXISTS,
     commit_or_409,
     constraint_name,
     is_unique_violation,
     unique_conflict,
 )
 from app.core.lab_time import days_from_today, resolve_lab_timezone
+from app.services.sample_status_write import (
+    authorize_new_sample_status,
+    authorize_sample_status,
+    lock_sample_for_status_write,
+    resolve_sample_status,
+    write_sample_status,
+)
 
 SAMPLE_UNIQUE = {
     "uq_samples_name_project": "A sample with this name already exists in this project.",
@@ -398,7 +406,6 @@ def get_samples(
     
     # Build query with filters - eagerly load project relationship for SampleResponse
     # RLS policies handle access control at the database level, so we don't need Python-level filtering
-    from sqlalchemy.orm import joinedload
     query = db.query(Sample).options(joinedload(Sample.project)).filter(Sample.active == True)
     
     # Note: RLS policy samples_access handles access control via has_project_access(project_id)
@@ -572,6 +579,7 @@ def create_sample(
     
     # Validate client access: non-System/Admin users can only create samples for their own client's projects
     validate_client_access(current_user, project.client_id)
+    authorize_new_sample_status(db, current_user, sample_data.status)
     
     # Validate custom_attributes if provided
     validated_custom_attributes = {}
@@ -593,7 +601,7 @@ def create_sample(
                 project_id=sample_data.project_id,
                 received_date=sample_data.received_date
             )
-        except Exception as e:
+        except Exception:
             # Fallback to UUID if generation fails
             import uuid
             sample_name = str(uuid.uuid4())
@@ -1105,6 +1113,7 @@ def bulk_accession_samples(
     from models.container import Container
     existing_containers = db.query(Container).filter(
         Container.name.in_(container_names),
+        Container.client_id.is_not_distinct_from(current_user.client_id),
         Container.active == True
     ).all()
     
@@ -1235,6 +1244,9 @@ def update_sample(
     
     Requires sample:update permission. Updates only the fields provided in the request.
     Validates custom attributes against EAV configuration. Updates audit fields (modified_at, modified_by).
+    A status must be an active entry from the sample status list. Reviewed and
+    Reported also require result:review, and Reviewed requires every active test
+    on the sample to be Complete.
     
     **Example: Update sample status to 'Reviewed'**
     ```json
@@ -1284,6 +1296,12 @@ def update_sample(
     updates = explicit_updates(
         sample_data, sample, refuse_null={"active"}
     )
+    status_entry = None
+    if "status" in updates:
+        status_entry = resolve_sample_status(db, updates["status"])
+        authorize_sample_status(db, current_user, status_entry)
+        sample = lock_sample_for_status_write(db, sample.id, sample.project_id)
+
     if "custom_attributes" in updates:
         if updates["custom_attributes"] is None:
             sample.custom_attributes = None
@@ -1297,7 +1315,7 @@ def update_sample(
             sample.custom_attributes = validated_custom_attributes
     
     for field, value in updates.items():
-        if field in {"custom_attributes", "extra_fields"}:
+        if field in {"custom_attributes", "extra_fields", "status"}:
             continue
         setattr(sample, field, value)
 
@@ -1307,6 +1325,24 @@ def update_sample(
     
     sample.modified_by = current_user.id
     sample.modified_at = datetime.now(timezone.utc)
+
+    if status_entry is not None:
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            db.rollback()
+            if not is_unique_violation(exc):
+                raise
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                SAMPLE_UNIQUE.get(constraint_name(exc) or "", RECORD_EXISTS),
+            ) from exc
+        if not write_sample_status(db, sample.id, status_entry, current_user.id):
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Sample cannot be set to Reviewed while any active test is not Complete",
+            )
 
     # A name already on another sample in this project is 409, not a 500.
     commit_or_409(db, SAMPLE_UNIQUE)
@@ -1373,6 +1409,9 @@ def update_sample_status(
     """
     Update sample status.
     Implements US-2: Sample Status Management.
+    The status must be an active entry from the sample status list. Reviewed and
+    Reported require result:review; Reviewed also requires every active test on
+    the sample to be Complete.
     """
     sample = db.query(Sample).filter(
         Sample.id == sample_id,
@@ -1398,23 +1437,15 @@ def update_sample_status(
                 detail="Access denied: insufficient project permissions"
             )
     
-    # Validate status exists
-    from models.list import ListEntry
-    status_entry = db.query(ListEntry).filter(
-        ListEntry.id == status_id,
-        ListEntry.active == True
-    ).first()
-    
-    if not status_entry:
+    status_entry = resolve_sample_status(db, status_id)
+    authorize_sample_status(db, current_user, status_entry)
+    sample = lock_sample_for_status_write(db, sample.id, sample.project_id)
+    if not write_sample_status(db, sample.id, status_entry, current_user.id):
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid status ID"
+            detail="Sample cannot be set to Reviewed while any active test is not Complete",
         )
-    
-    # Update status
-    sample.status = status_id
-    sample.modified_by = current_user.id
-    sample.modified_at = datetime.now(timezone.utc)
     
     db.commit()
     db.refresh(sample)

@@ -10,7 +10,6 @@ import json
 import uuid
 from typing import Dict
 
-import pytest
 from alembic import command
 from sqlalchemy import text
 

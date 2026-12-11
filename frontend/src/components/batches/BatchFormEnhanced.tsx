@@ -22,7 +22,6 @@ import {
   DialogActions,
   List,
   ListItem,
-  ListItemText,
   Checkbox,
   FormControlLabel,
   IconButton,
@@ -48,10 +47,17 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { apiService, EligibleSample, BatchCompatibilityResult, BatchCompatibilityWarning } from '../../services/apiService';
 import { formatCalendarDate } from '../../utils/localDate';
-import { useUser } from '../../contexts/UserContext';
-
 interface BatchFormEnhancedProps {
-  onSuccess: (batch: any) => void;
+  onSuccess: (batch: {
+    id: string;
+    name: string;
+    description: string;
+    type: string;
+    status: string;
+    start_date: string;
+    end_date: string;
+    created_at: string;
+  }) => void;
   onCancel: () => void;
 }
 
@@ -99,8 +105,13 @@ interface BatchFormData {
 
 const STEPS = ['Batch Details', 'Select Eligible Samples', 'QC Samples', 'Review & Create'];
 
+interface NamedOption {
+  id: string;
+  name: string;
+  method?: string;
+}
+
 const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCancel }) => {
-  const { user } = useUser();
   const [activeStep, setActiveStep] = useState(0);
   const [formData, setFormData] = useState<BatchFormData>({
     name: '',
@@ -122,18 +133,18 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
   const [compatibilityResult, setCompatibilityResult] = useState<BatchCompatibilityResult | null>(null);
   const [compatibilityWarnings, setCompatibilityWarnings] = useState<BatchCompatibilityWarning[]>([]);
   
-  const [listEntries, setListEntries] = useState<any>({});
+  const [listEntries, setListEntries] = useState<Record<string, NamedOption[]>>({});
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const [containers, setContainers] = useState<Container[]>([]);
   const [selectedContainers, setSelectedContainers] = useState<Container[]>([]);
   const [containerSearchTerm, setContainerSearchTerm] = useState('');
   const [subBatchDialogOpen, setSubBatchDialogOpen] = useState(false);
-  const [analyses, setAnalyses] = useState<any[]>([]);
+  const [analyses, setAnalyses] = useState<NamedOption[]>([]);
   const [selectedDivergentAnalyses, setSelectedDivergentAnalyses] = useState<string[]>([]);
-  const [qcTypes, setQcTypes] = useState<any[]>([]);
-  const [containerTypes, setContainerTypes] = useState<any[]>([]);
-  const [matrixTypes, setMatrixTypes] = useState<any[]>([]);
+  const [qcTypes, setQcTypes] = useState<NamedOption[]>([]);
+  const [containerTypes, setContainerTypes] = useState<NamedOption[]>([]);
+  const [matrixTypes, setMatrixTypes] = useState<NamedOption[]>([]);
   const [qcRequired, setQcRequired] = useState(false);
   const [requireQcForBatchTypes, setRequireQcForBatchTypes] = useState<string[]>([]);
   
@@ -222,7 +233,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
         }
 
         // Set default status to 'Created'
-        const createdStatus = batchStatuses.find((status: any) => status.name === 'Created');
+        const createdStatus = batchStatuses.find((status: { id: string; name: string }) => status.name === 'Created');
         if (createdStatus) {
           setFormData(prev => ({ ...prev, status: createdStatus.id }));
         }
@@ -333,8 +344,12 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
         return false;
       }
       return true;
-    } catch (err: any) {
-      const errorDetail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const errorDetail = error.response?.data?.detail as
+        | string
+        | { error?: string; details?: BatchCompatibilityResult['details'] }
+        | undefined;
       setValidationError(
         typeof errorDetail === 'string'
           ? errorDetail
@@ -383,7 +398,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
     }
   };
 
-  const handleInputChange = (field: keyof BatchFormData, value: any) => {
+  const handleInputChange = <K extends keyof BatchFormData>(field: K, value: BatchFormData[K]) => {
     setFormData(prev => ({
       ...prev,
       [field]: value,
@@ -415,17 +430,22 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
       if (!result.compatible) {
         setValidationError(result.error || 'Containers are not compatible for cross-project batching');
       }
-    } catch (err: any) {
-      const errorDetail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const errorDetail = error.response?.data?.detail as
+        | string
+        | { error?: string; details?: BatchCompatibilityResult['details'] }
+        | undefined;
       setValidationError(
         typeof errorDetail === 'string'
           ? errorDetail
           : errorDetail?.error || 'Failed to validate compatibility'
       );
+      const detailObject = typeof errorDetail === 'object' && errorDetail ? errorDetail : undefined;
       setCompatibilityResult({
         compatible: false,
-        error: errorDetail?.error || 'Validation failed',
-        details: errorDetail?.details,
+        error: detailObject?.error || 'Validation failed',
+        details: detailObject?.details,
       });
     } finally {
       setValidating(false);
@@ -721,8 +741,12 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
 
       const result = await apiService.createBatch(batchData);
       onSuccess(result);
-    } catch (err: any) {
-      const errorDetail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const errorDetail = error.response?.data?.detail as
+        | string
+        | { error?: string; details?: BatchCompatibilityResult['details'] }
+        | undefined;
       setError(
         typeof errorDetail === 'string'
           ? errorDetail
@@ -769,7 +793,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                   label="Batch Type"
                   inputProps={{ 'aria-label': 'Batch type' }}
                 >
-                  {listEntries.batch_types?.map((entry: any) => (
+                  {listEntries.batch_types?.map((entry) => (
                     <MenuItem key={entry.id} value={entry.id}>
                       {entry.name}
                     </MenuItem>
@@ -788,7 +812,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                   label="Status"
                   inputProps={{ 'aria-label': 'Batch status' }}
                 >
-                  {listEntries.batch_statuses?.map((entry: any) => (
+                  {listEntries.batch_statuses?.map((entry) => (
                     <MenuItem key={entry.id} value={entry.id}>
                       {entry.name}
                     </MenuItem>
@@ -887,7 +911,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                     {warning.samples && warning.samples.length > 0 && (
                       <Box sx={{ mt: 1 }}>
                         <Typography variant="body2">
-                          Affected samples: {warning.samples.map((s: any) => s.sample_name).join(', ')}
+                          Affected samples: {warning.samples.map((s) => s.sample_name).join(', ')}
                         </Typography>
                       </Box>
                     )}
@@ -1166,13 +1190,13 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
 
             {qcRequired && formData.qc_additions.length === 0 && (
               <Alert severity="warning" sx={{ mb: 2 }}>
-                QC samples are required for batch type "{listEntries.batch_types?.find((t: any) => t.id === formData.type)?.name || formData.type}". Please add at least one QC sample.
+                QC samples are required for batch type &quot;{listEntries.batch_types?.find((t) => t.id === formData.type)?.name || formData.type}&quot;. Please add at least one QC sample.
               </Alert>
             )}
 
             {formData.qc_additions.length > 0 && (
               <Alert severity="info" sx={{ mb: 2 }}>
-                QC samples will be assigned to the system "Laboratory QC" project and shared across all samples in this batch.
+                QC samples will be assigned to the system &quot;Laboratory QC&quot; project and shared across all samples in this batch.
               </Alert>
             )}
 
@@ -1223,7 +1247,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                         label="Container Type"
                         inputProps={{ 'aria-label': `Container type for QC sample ${index + 1}` }}
                       >
-                        {containerTypes.map((containerType: any) => (
+                        {containerTypes.map((containerType) => (
                           <MenuItem key={containerType.id} value={containerType.id}>
                             {containerType.name}
                           </MenuItem>
@@ -1241,7 +1265,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                         label="Matrix"
                         inputProps={{ 'aria-label': `Matrix for QC sample ${index + 1}` }}
                       >
-                        {matrixTypes.map((matrix: any) => (
+                        {matrixTypes.map((matrix) => (
                           <MenuItem key={matrix.id} value={matrix.id}>
                             {matrix.name}
                           </MenuItem>
@@ -1265,7 +1289,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
 
             {formData.qc_additions.length === 0 && !qcRequired && (
               <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                No QC samples added. Click "Add QC" to add QC samples to this batch.
+                No QC samples added. Click &quot;Add QC&quot; to add QC samples to this batch.
               </Typography>
             )}
           </Box>
@@ -1283,10 +1307,10 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                   <Typography variant="body2"><strong>Name:</strong> {formData.name || '—'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 6 }}>
-                  <Typography variant="body2"><strong>Status:</strong> {listEntries.batch_statuses?.find((s: any) => s.id === formData.status)?.name || '—'}</Typography>
+                  <Typography variant="body2"><strong>Status:</strong> {listEntries.batch_statuses?.find((s) => s.id === formData.status)?.name || '—'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 6 }}>
-                  <Typography variant="body2"><strong>Type:</strong> {listEntries.batch_types?.find((t: any) => t.id === formData.type)?.name || '—'}</Typography>
+                  <Typography variant="body2"><strong>Type:</strong> {listEntries.batch_types?.find((t) => t.id === formData.type)?.name || '—'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 6 }}>
                   <Typography variant="body2"><strong>Start Date:</strong> {formData.start_date?.toLocaleDateString() || '—'}</Typography>

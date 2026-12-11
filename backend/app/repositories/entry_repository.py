@@ -2,7 +2,6 @@
 from typing import Optional, List
 from uuid import UUID
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_
 
 from models.entry import Entry, EntryFieldDefinition, EntryFieldValue
 from models.field_definition import FieldDefinition

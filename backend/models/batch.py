@@ -1,13 +1,18 @@
-from sqlalchemy import Column, String, Date, DateTime, ForeignKey, Boolean, Table
+from sqlalchemy import Column, String, Date, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID, JSONB
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
-from .base import BaseModel, Base
+from .base import BaseModel, Base, scoped_name
 
 
 class Batch(BaseModel):
     __tablename__ = 'batches'
-    
+    __table_args__ = (
+        # Not unique: batches_access hides batches whose samples the caller
+        # cannot reach. The router checks names among visible rows.
+        Index('idx_batches_name', 'name'),
+    )
+
+    name = scoped_name()
     # Batch-specific fields
     type = Column(PostgresUUID(as_uuid=True), ForeignKey('list_entries.id'), nullable=True)
     status = Column(PostgresUUID(as_uuid=True), ForeignKey('list_entries.id'), nullable=False)

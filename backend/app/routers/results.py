@@ -1,10 +1,10 @@
 """
 Results router for NimbleLims
 """
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from app.database import get_db
 from models.result import Result
 from models.test import Test
@@ -12,23 +12,21 @@ from models.sample import Sample
 from models.analysis import AnalysisAnalyte
 from models.user import User
 from models.batch import Batch, BatchContainer
-from models.container import Container, Contents
+from models.container import Contents
 from models.list import ListEntry, List as ListModel
 import os
 from app.schemas.result import (
     ResultCreate, ResultUpdate, ResultResponse, ResultListResponse,
-    BatchResultEntryRequest, BatchResultsEntryRequest, ResultValidationRequest, ResultValidationResponse,
-    BatchResultsEntryRequestUS28, TestResultEntry, AnalyteResultEntry
+    ResultValidationRequest, ResultValidationResponse,
+    BatchResultsEntryRequestUS28
 )
 from app.schemas.batch import BatchResponse
 from app.routers.batches import batch_container_response, links_caller_can_see
 from app.core.rbac import (
     require_result_enter, require_result_read, require_result_update,
-    require_result_delete, require_result_review, require_permission,
-    require_any_permission,
+    require_result_delete, require_any_permission,
     validate_client_access
 )
-from app.core.security import get_current_user
 from app.core.patch_fields import explicit_updates
 from app.services.result_review_guard import ResultReviewGuard
 from datetime import datetime, timezone
@@ -542,11 +540,8 @@ def enter_batch_results_us28(
                     db.add(new_result)
                     created_results.append(new_result)
     
-            # Check if all required analytes are entered for this test
-            required_analytes = [aa for aa in analysis_analytes if aa.is_required]
             entered_analyte_ids = {ar.analyte_id for ar in test_result_entry.analyte_results}
-            missing_required = [aa for aa in required_analytes if aa.analyte_id not in entered_analyte_ids]
-            
+
             # Check if test has all results (all analytes have results)
             all_analyte_ids = {aa.analyte_id for aa in analysis_analytes}
             existing_results = db.query(Result).filter(

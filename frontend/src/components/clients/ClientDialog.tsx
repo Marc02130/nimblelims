@@ -12,7 +12,7 @@ import {
   FormControlLabel,
   Switch,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 
 interface ClientDialogProps {
@@ -124,8 +124,9 @@ const ClientDialog: React.FC<ClientDialogProps> = ({
 
       await onSubmit(submitData);
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save client');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to save client');
     } finally {
       setLoading(false);
     }
@@ -139,7 +140,7 @@ const ClientDialog: React.FC<ClientDialogProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ values, errors, touched, setFieldValue, isValid }) => (
+        {({ values, setFieldValue, isValid }) => (
           <Form>
             <DialogTitle>{readOnly ? 'View Client' : (isEdit ? 'Edit Client' : 'Create New Client')}</DialogTitle>
             <DialogContent>
@@ -153,7 +154,7 @@ const ClientDialog: React.FC<ClientDialogProps> = ({
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12 }}>
                     <Field name="name">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Name"
@@ -170,7 +171,7 @@ const ClientDialog: React.FC<ClientDialogProps> = ({
 
                   <Grid size={{ xs: 12 }}>
                     <Field name="abbreviation">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Client abbreviation (CLIABV)"
@@ -186,7 +187,7 @@ const ClientDialog: React.FC<ClientDialogProps> = ({
 
                   <Grid size={{ xs: 12 }}>
                     <Field name="description">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Description"

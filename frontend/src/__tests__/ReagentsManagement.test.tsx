@@ -50,7 +50,7 @@ class StubResizeObserver {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (window as any).ResizeObserver = StubResizeObserver;
+  (window as unknown as { ResizeObserver: typeof StubResizeObserver }).ResizeObserver = StubResizeObserver;
   api.getVendors.mockResolvedValue([{ id: 'v1', name: 'Thermo Fisher', contact: 'orders', active: true }]);
   api.getReagents.mockResolvedValue([
     { id: 'r1', name: 'Qubit dsDNA HS', vendor_names: ['Thermo Fisher'], storage_condition: '4C', quantity_on_hand: 50, below_reorder_point: true, active: true },

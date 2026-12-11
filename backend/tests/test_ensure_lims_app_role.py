@@ -1,7 +1,5 @@
 """P0d: ensure_lims_app_role create-once + idempotent grants."""
-import os
 
-import pytest
 from sqlalchemy import text
 
 

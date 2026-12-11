@@ -7,11 +7,10 @@ lims_run_data_exclusions — soft knockout audit trail (a clear is recorded on t
 import uuid
 import enum
 from sqlalchemy import (
-    Column, String, Text, Numeric, Integer, Boolean,
+    Column, String, Text, Numeric, Integer,
     DateTime, ForeignKey, Enum as SAEnum, CheckConstraint, Index, text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
-from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from .base import Base

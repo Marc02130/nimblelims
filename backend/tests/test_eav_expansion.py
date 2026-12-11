@@ -4,16 +4,10 @@ Integration tests for EAV expansion to results, projects, client_projects, and b
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from models.custom_attributes_config import CustomAttributeConfig
-from models.result import Result
 from models.project import Project
-from models.client import ClientProject
-from models.batch import Batch
-from models.user import User, Role, Permission
-from app.core.security import create_access_token
+from models.user import User
 from datetime import datetime
 from uuid import uuid4
-import json
 
 
 @pytest.fixture

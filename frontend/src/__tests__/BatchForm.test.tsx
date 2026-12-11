@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
@@ -45,7 +45,7 @@ describe('BatchForm', () => {
       if (listName === 'batch_status') return Promise.resolve(mockListEntries.batch_statuses);
       return Promise.resolve([]);
     });
-    mockApiService.getCustomAttributeConfigs.mockResolvedValue({ configs: [] } as any);
+    mockApiService.getCustomAttributeConfigs.mockResolvedValue({ configs: [] });
   });
 
   it('renders the form with all required fields', async () => {

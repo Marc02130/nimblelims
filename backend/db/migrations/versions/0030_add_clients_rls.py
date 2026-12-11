@@ -12,7 +12,6 @@ Adds Row-Level Security (RLS) policy to the clients table so that:
 This ensures client users cannot see other clients' information.
 """
 from alembic import op
-import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = '0030'

@@ -25,11 +25,10 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.services.import_sample_link import NOT_ON_RUN, cohort_sample_ids
 from app.services.result_review_guard import ResultReviewGuard
-from models.analysis import Analysis, Analyte, AnalysisAnalyte
+from models.analysis import Analyte, AnalysisAnalyte
 from models.flexible_experiment import LimsRun, LimsRunData
 from models.list import List as ListModel, ListEntry
 from models.result import Result
-from models.sample import Sample
 from models.test import Test
 from models.user import User
 

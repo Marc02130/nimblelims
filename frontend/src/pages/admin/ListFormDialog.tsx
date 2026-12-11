@@ -9,7 +9,7 @@ import {
   Box,
   Alert,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { normalizeListName } from '../../utils/listUtils';
 
@@ -72,8 +72,9 @@ const ListFormDialog: React.FC<ListFormDialogProps> = ({
         description: values.description || undefined,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save list');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save list');
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ const ListFormDialog: React.FC<ListFormDialogProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ values, errors, touched, isValid }) => (
+        {({ values, isValid }) => (
           <Form>
             <DialogTitle>{isEdit ? 'Edit List' : 'Create New List'}</DialogTitle>
             <DialogContent>
@@ -99,7 +100,7 @@ const ListFormDialog: React.FC<ListFormDialogProps> = ({
 
               <Box sx={{ pt: 2 }}>
                 <Field name="displayName">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="List Name"
@@ -118,7 +119,7 @@ const ListFormDialog: React.FC<ListFormDialogProps> = ({
                 </Field>
 
                 <Field name="description">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Description"

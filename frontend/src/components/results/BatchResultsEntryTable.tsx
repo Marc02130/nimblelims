@@ -22,7 +22,7 @@ import {
   ContentCopy as ContentCopyIcon,
   Warning as WarningIcon,
 } from '@mui/icons-material';
-import { DataGrid, GridColDef, GridRowParams, GridCellParams, GridRenderCellParams } from '@mui/x-data-grid';
+import { DataGrid, GridColDef, GridRowParams, GridRenderCellParams } from '@mui/x-data-grid';
 import { apiService } from '../../services/apiService';
 import { apiErrorText } from '../../utils/apiErrorText';
 import { entryDateRefusal } from '../../utils/entryDateGuard';
@@ -101,8 +101,8 @@ const BatchResultsEntryTable: React.FC<BatchResultsEntryTableProps> = ({
   const [entryDate, setEntryDate] = useState(() => localDateString());
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  const [qcFailures, setQcFailures] = useState<any[]>([]);
-  const [autoFillValue, setAutoFillValue] = useState<{ analyteId: string; value: string } | null>(null);
+  const [qcFailures, setQcFailures] = useState<{ reason?: string; error?: string }[]>([]);
+  const [_autoFillValue, setAutoFillValue] = useState<{ analyteId: string; value: string } | null>(null);
 
   // Get QC blocking config from env
   const failQcBlocksBatch = process.env.REACT_APP_FAIL_QC_BLOCKS_BATCH === 'true';
@@ -140,7 +140,7 @@ const BatchResultsEntryTable: React.FC<BatchResultsEntryTableProps> = ({
       }
       
       setAnalytesMap(analytesMap);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to load analytes'));
     } finally {
       setLoading(false);
@@ -492,8 +492,12 @@ const BatchResultsEntryTable: React.FC<BatchResultsEntryTableProps> = ({
       onResultsSaved();
       setResultsData({});
       setValidationErrors([]);
-    } catch (err: any) {
-      const errorDetail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const errorDetail = error.response?.data?.detail as {
+        errors?: ValidationError[];
+        qc_failures?: { reason?: string; error?: string }[];
+      } | undefined;
       if (errorDetail?.errors) {
         setValidationErrors(errorDetail.errors);
         setError(`Validation errors: ${errorDetail.errors.length} error(s)`);

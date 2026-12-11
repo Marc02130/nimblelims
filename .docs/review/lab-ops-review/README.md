@@ -53,5 +53,5 @@ Premature “Accept” from eng/product without lab ops is **invalid for impleme
 
 - Competitive reference: external commercial LIMS docs (not stored in this repository) for entry catalog depth, templates, submit/lock, process stringing  
 
-- Product: `.docs/review/manuals/experiments.md`, `processes.md`, `lims-runs.md`  
-- Requirements: `.docs/review/requirements/experiment-processes-entries.md`
+- Product: [manuals/experiments.md](../../../manuals/experiments.md), [manuals/processes.md](../../../manuals/processes.md), [manuals/lims-runs.md](../../../manuals/lims-runs.md)  
+- Requirements: [experiment-processes-entries.md](../requirements/experiment-processes-entries.md)

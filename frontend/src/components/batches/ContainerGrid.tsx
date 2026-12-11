@@ -6,7 +6,6 @@ import {
   Typography,
   Button,
   Grid,
-  Paper,
   Chip,
   IconButton,
   Dialog,
@@ -39,7 +38,7 @@ interface Container {
   concentration_units?: string;
   amount?: number;
   amount_units?: string;
-  samples?: any[];
+  samples?: unknown[];
   contents?: Array<{
     sample_id: string;
     sample?: {
@@ -55,20 +54,30 @@ interface Container {
 }
 
 /** Batch membership rows sometimes nest the container and sometimes are flat. */
-export function containerFromBatchMember(member: any): Container {
-  const nested = member && typeof member.container === 'object' && member.container !== null
-    ? member.container
-    : null;
-  const source = nested ?? member ?? {};
-  const id = source.id ?? member?.container_id;
+interface BatchMemberSource {
+  id?: string;
+  name?: string;
+  type?: string;
+  type_id?: string;
+  row?: number;
+  column?: number;
+  container_id?: string;
+  container?: BatchMemberSource | null;
+}
+
+export function containerFromBatchMember(member: unknown): Container {
+  const record = (member && typeof member === 'object' ? member : {}) as BatchMemberSource;
+  const nested = record.container && typeof record.container === 'object' ? record.container : null;
+  const source = nested ?? record;
+  const id = source.id ?? record.container_id;
   return {
     ...source,
-    id,
+    id: id as string,
     name: source.name ?? '',
     type: source.type ?? source.type_id ?? '',
     type_id: source.type_id ?? (typeof source.type === 'string' ? source.type : undefined),
-    row: source.row ?? member?.row,
-    column: source.column ?? member?.column,
+    row: (source.row ?? record.row) as number,
+    column: (source.column ?? record.column) as number,
   };
 }
 
@@ -98,11 +107,20 @@ const ContainerGrid: React.FC<ContainerGridProps> = ({
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedContainer, setSelectedContainer] = useState<Container | null>(null);
-  const [containerTypes, setContainerTypes] = useState<any[]>([]);
-  const [units, setUnits] = useState<any[]>([]);
-  const [formData, setFormData] = useState<any>({});
+  const [containerTypes, setContainerTypes] = useState<{ id: string; name: string; material?: string; dimensions?: string }[]>([]);
+  const [units, setUnits] = useState<{ id: string; name: string; type_name?: string }[]>([]);
+  const [formData, setFormData] = useState<{
+    name?: string;
+    type_id?: string;
+    row?: number | null;
+    column?: number | null;
+    concentration?: number | null;
+    concentration_units?: string;
+    amount?: number | null;
+    amount_units?: string;
+  }>({});
   const [batchContainers, setBatchContainers] = useState<Container[]>(containers);
-  const [qcTypes, setQcTypes] = useState<any[]>([]);
+  const [qcTypes, setQcTypes] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
     loadData();
@@ -118,11 +136,11 @@ const ContainerGrid: React.FC<ContainerGridProps> = ({
     try {
       const batch = await apiService.getBatch(batchId);
       if (batch.containers) {
-        const rows = batch.containers.map((bc: any) => containerFromBatchMember(bc));
+        const rows = batch.containers.map((bc: unknown) => containerFromBatchMember(bc));
         setBatchContainers(rows);
         onContainersChange(rows);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load batch containers:', err);
     }
   };
@@ -172,8 +190,9 @@ const ContainerGrid: React.FC<ContainerGridProps> = ({
       onContainersChange(updatedContainers);
       setAddDialogOpen(false);
       setFormData({});
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to add container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to add container');
     } finally {
       setLoading(false);
     }
@@ -203,8 +222,9 @@ const ContainerGrid: React.FC<ContainerGridProps> = ({
       setEditDialogOpen(false);
       setSelectedContainer(null);
       setFormData({});
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to update container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to update container');
     } finally {
       setLoading(false);
     }
@@ -217,8 +237,9 @@ const ContainerGrid: React.FC<ContainerGridProps> = ({
       const updatedContainers = batchContainers.filter(c => c.id !== containerId);
       setBatchContainers(updatedContainers);
       onContainersChange(updatedContainers);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to remove container');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to remove container');
     } finally {
       setLoading(false);
     }

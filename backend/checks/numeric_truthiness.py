@@ -12,7 +12,7 @@ so 0 is not a valid value and they are not in this set. A bare ``row`` is a
 table row. SQL ``limit`` and string/collection checks are not in this set.
 
 ``@typescript-eslint/prefer-nullish-coalescing`` is not used: it flags every
-``||``, including strings and arrays, and ``npm run lint`` does not run in CI.
+``||``, including strings and arrays. This scan is limited to named numeric fields.
 """
 from __future__ import annotations
 

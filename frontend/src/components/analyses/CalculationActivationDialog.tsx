@@ -114,7 +114,7 @@ const CalculationActivationDialog: React.FC<CalculationActivationDialogProps> = 
     try {
       const response = await apiService.getCalculationActivationReview(analysisId, analyteId);
       setReview(response as ReviewResponse);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'The review could not be loaded.'));
     } finally {
       setLoading(false);
@@ -136,7 +136,7 @@ const CalculationActivationDialog: React.FC<CalculationActivationDialogProps> = 
       await apiService.activateCalculationConfig(analysisId, analyteId, issued.confirm_token);
       setActivated(true);
       if (onActivated) onActivated();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'The configuration was not activated.'));
     } finally {
       setActivating(false);

@@ -78,8 +78,9 @@ const ValueChoicesPanel: React.FC<ValueChoicesPanelProps> = ({ runId }) => {
         if (row.accepted_lims_run_id) next[rowKey(row)] = row.accepted_lims_run_id;
       });
       setPicks(next);
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const detail = error?.response?.data?.detail;
       setError(typeof detail === 'string' ? detail : 'Could not load value choices');
     } finally {
       setLoading(false);
@@ -116,8 +117,9 @@ const ValueChoicesPanel: React.FC<ValueChoicesPanelProps> = ({ runId }) => {
         override_failed: fromFailed,
       });
       await load();
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      const detail = error?.response?.data?.detail;
       setError(typeof detail === 'string' ? detail : 'Could not save the accepted value');
     } finally {
       setSavingKey(null);

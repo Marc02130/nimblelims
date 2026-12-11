@@ -7,7 +7,6 @@ Create Date: 2025-01-04 00:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = '0019'
@@ -37,7 +36,7 @@ def upgrade() -> None:
         """)
     ).fetchone()
     
-    volume_type_result = connection.execute(
+    _volume_type_result = connection.execute(
         sa.text("""
             SELECT id FROM list_entries 
             WHERE list_id = '88888888-8888-8888-8888-888888888888' 

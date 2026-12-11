@@ -48,8 +48,9 @@ const CurveCurator: React.FC = () => {
           ?? CATEGORIES.find((c) => (data.by_category[c] ?? 0) > 0);
         if (firstNonEmpty) setSelectedCategory(firstNonEmpty);
       }
-    } catch (err: any) {
-      setSummaryError(err.response?.data?.detail || 'Failed to load summary');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setSummaryError(error.response?.data?.detail || 'Failed to load summary');
     }
   }, [runId]);
 
@@ -83,12 +84,6 @@ const CurveCurator: React.FC = () => {
     loadSummary();
     setSelectedResultId(null);
   };
-
-  const pendingInCategory = summary
-    ? (summary.by_category[selectedCategory] ?? 0) -
-      // approximate pending as total minus reviewed (rough; BatchApproveBar handles real count server-side)
-      0
-    : 0;
 
   if (summaryLoading) {
     return (

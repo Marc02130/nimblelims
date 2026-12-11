@@ -14,7 +14,6 @@ from app.schemas.user import (
     UserUpdate,
 )
 from app.core.security import (
-    get_current_user,
     get_password_hash,
     get_user_permissions,
     validate_password_complexity,

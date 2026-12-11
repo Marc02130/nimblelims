@@ -6,13 +6,12 @@ from tests.conftest import _get_or_create
 from tests._fk_helpers import get_or_create_list_entry
 from fastapi.testclient import TestClient
 from app.main import app
-from models.project import Project, ProjectUser
+from models.project import Project
 from models.client import Client, ClientProject
 from models.user import User
 from models.user import Role
 from models.user import Permission
 from tests._legacy_models import RolePermission
-from models.list import ListEntry
 from app.core.security import get_password_hash
 from datetime import datetime
 from uuid import uuid4

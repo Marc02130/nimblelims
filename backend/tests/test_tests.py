@@ -11,7 +11,6 @@ from models.analysis import Analysis
 from models.project import Project
 from models.client import Client
 from models.list import ListEntry
-from app.core.security import create_access_token
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 

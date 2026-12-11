@@ -16,7 +16,7 @@ import {
   Checkbox,
   Grid,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../../services/apiService';
 
@@ -86,7 +86,6 @@ const createValidationSchema = (isEdit: boolean) => Yup.object({
 
 const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
   open,
-  analysisId,
   rule,
   existingAnalyteIds,
   dataTypes,
@@ -94,7 +93,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
   onSubmit,
 }) => {
   const [loading, setLoading] = useState(false);
-  const [loadingAnalytes, setLoadingAnalytes] = useState(false);
+  const [_loadingAnalytes, setLoadingAnalytes] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allAnalytes, setAllAnalytes] = useState<Analyte[]>([]);
 
@@ -111,8 +110,9 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
       setLoadingAnalytes(true);
       const analytes = await apiService.getAnalytes();
       setAllAnalytes(analytes || []);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load analytes');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to load analytes');
     } finally {
       setLoadingAnalytes(false);
     }
@@ -155,7 +155,18 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
         return;
       }
 
-      const submitData: any = {
+      const submitData: {
+        analyte_id: string;
+        is_required: boolean;
+        data_type?: string | null;
+        list_id?: string | null;
+        high_value?: number | null;
+        low_value?: number | null;
+        significant_figures?: number | null;
+        calculation?: string | null;
+        reported_name?: string | null;
+        default_value?: string | null;
+      } = {
         analyte_id: values.analyte_id,
         is_required: values.is_required,
       };
@@ -182,10 +193,11 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
       if (values.default_value) submitData.default_value = values.default_value;
       else if (isEdit) submitData.default_value = null;
 
-      await onSubmit(submitData);
+      await onSubmit(submitData as Parameters<AnalyteRuleFormProps['onSubmit']>[0]);
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save analyte rule');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save analyte rule');
     } finally {
       setLoading(false);
     }
@@ -261,7 +273,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="reported_name">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Reported Name"
@@ -276,7 +288,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="low_value">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Low Value"
@@ -296,7 +308,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="high_value">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="High Value"
@@ -316,7 +328,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="significant_figures">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Significant Figures"
@@ -337,7 +349,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
 
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <Field name="default_value">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Default Value"
@@ -352,7 +364,7 @@ const AnalyteRuleForm: React.FC<AnalyteRuleFormProps> = ({
 
                   <Grid size={12}>
                     <Field name="calculation">
-                      {({ field, meta }: any) => (
+                      {({ field, meta }: FieldProps) => (
                         <TextField
                           {...field}
                           label="Calculation Formula"

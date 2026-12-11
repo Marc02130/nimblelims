@@ -171,7 +171,11 @@ const RoutingMapManagement: React.FC = () => {
 
   const loadDefinitionDetail = async (id: string): Promise<DefinitionDetail | null> => {
     try {
-      const def: any = await apiService.getElnProcessDefinition(id);
+      const def = (await apiService.getElnProcessDefinition(id)) as {
+        name?: string;
+        steps?: DefinitionStep[];
+        emerging_sample_type_ids?: string[];
+      };
       const rawSteps: DefinitionStep[] = Array.isArray(def?.steps) ? def.steps : [];
       const steps = await Promise.all(
         sortSteps(rawSteps).map(async (step) => {
@@ -179,7 +183,7 @@ const RoutingMapManagement: React.FC = () => {
             step.step_kind === 'eln_experiment' || step.step_kind === 'lims_run';
           if (!typed || !step.id) return { ...step, acceptedTypeIds: [] as string[] };
           try {
-            const types: any = await apiService.getStepAcceptedSampleTypes(id, step.id);
+            const types = (await apiService.getStepAcceptedSampleTypes(id, step.id)) as { sample_type_ids?: string[] };
             return {
               ...step,
               acceptedTypeIds: Array.isArray(types?.sample_type_ids)

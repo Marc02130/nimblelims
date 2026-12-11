@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import UsersManagement from '../pages/admin/UsersManagement';
 import { UserProvider } from '../contexts/UserContext';
@@ -380,8 +380,10 @@ describe('UsersManagement', () => {
 
   test('handles delete error when user has active assignments', async () => {
     const { apiService } = require('../services/apiService');
-    const error = new Error('Cannot delete');
-    (error as any).response = {
+    const error = new Error('Cannot delete') as Error & {
+      response?: { status: number; data?: unknown };
+    };
+    error.response = {
       status: 400,
       data: { detail: 'User has active assignments' },
     };

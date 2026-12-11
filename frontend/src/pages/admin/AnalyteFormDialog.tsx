@@ -11,7 +11,7 @@ import {
   Typography,
   Chip,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { apiService } from '../../services/apiService';
 
@@ -60,8 +60,8 @@ const AnalyteFormDialog: React.FC<AnalyteFormDialogProps> = ({
     if (analyte?.id) {
       apiService
         .getAnalyteAliases(analyte.id)
-        .then((rows: any) => {
-          const list = Array.isArray(rows) ? rows.map((r: any) => r.alias) : [];
+        .then((rows: unknown) => {
+          const list = Array.isArray(rows) ? rows.map((r: { alias: string }) => r.alias) : [];
           setLoadedAliases(list);
         })
         .catch(() => setLoadedAliases(analyte.aliases || []));
@@ -102,8 +102,9 @@ const AnalyteFormDialog: React.FC<AnalyteFormDialogProps> = ({
         aliases,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to save analyte');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to save analyte');
     } finally {
       setLoading(false);
     }
@@ -117,7 +118,7 @@ const AnalyteFormDialog: React.FC<AnalyteFormDialogProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ values, isValid }) => (
+        {({ isValid }) => (
           <Form>
             <DialogTitle>{isEdit ? 'Edit Analyte' : 'Create New Analyte'}</DialogTitle>
             <DialogContent>
@@ -129,7 +130,7 @@ const AnalyteFormDialog: React.FC<AnalyteFormDialogProps> = ({
 
               <Box sx={{ pt: 2 }}>
                 <Field name="name">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Analyte Name"
@@ -147,7 +148,7 @@ const AnalyteFormDialog: React.FC<AnalyteFormDialogProps> = ({
                 </Field>
 
                 <Field name="description">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Description"
@@ -162,7 +163,7 @@ const AnalyteFormDialog: React.FC<AnalyteFormDialogProps> = ({
                 </Field>
 
                 <Field name="aliasesText">
-                  {({ field }: any) => (
+                  {({ field }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Aliases (CRO / instrument names)"

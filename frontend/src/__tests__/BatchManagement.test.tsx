@@ -93,7 +93,7 @@ const renderComponent = () => {
 
 const setupMocks = () => {
   jest.clearAllMocks();
-  mockUseUser.mockReturnValue(mockUser as any);
+  mockUseUser.mockReturnValue(mockUser as unknown as ReturnType<typeof useUser>);
   mockApiService.getProjects.mockResolvedValue(mockProjects);
   mockApiService.getContainers.mockResolvedValue(mockContainers);
   mockApiService.getListEntries.mockImplementation((listName: string) => {
@@ -104,12 +104,12 @@ const setupMocks = () => {
     return Promise.resolve([]);
   });
   // /analyses is paginated: {analyses, total, ...}
-  mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 } as any);
-  mockApiService.getContainerTypes.mockResolvedValue(mockContainerTypes as any);
+  mockApiService.getAnalyses.mockResolvedValue({ analyses: mockAnalyses, total: 2, page: 1, size: 10, pages: 1 });
+  mockApiService.getContainerTypes.mockResolvedValue(mockContainerTypes);
   mockApiService.getBatches.mockResolvedValue([]);
-  mockApiService.getEligibleSamples.mockResolvedValue({ samples: [], total: 0, page: 1, size: 100, pages: 0, warnings: [] } as any);
-  mockApiService.validateBatchCompatibility.mockResolvedValue({ compatible: true } as any);
-  mockApiService.createBatch.mockResolvedValue({ id: 'batch1', name: 'Test Batch', containers: [] } as any);
+  mockApiService.getEligibleSamples.mockResolvedValue({ samples: [], total: 0, page: 1, size: 100, pages: 0, warnings: [] });
+  mockApiService.validateBatchCompatibility.mockResolvedValue({ compatible: true });
+  mockApiService.createBatch.mockResolvedValue({ id: 'batch1', name: 'Test Batch', containers: [] });
 };
 
 // The list view's "Create Batch" button opens the 4-step creation wizard.
@@ -232,7 +232,7 @@ describe('BatchManagement - Cross-Project Support', () => {
         projects: ['project1', 'project2'],
         common_analyses: ['EPA Method 8080 Prep'],
       },
-    } as any);
+    });
 
     const user = userEvent.setup({ delay: null });
     renderComponent();
@@ -255,7 +255,7 @@ describe('BatchManagement - Cross-Project Support', () => {
         projects: ['project1', 'project2'],
         common_analyses: ['EPA Method 8080 Prep'],
       },
-    } as any);
+    });
 
     const user = userEvent.setup({ delay: null });
     renderComponent();
@@ -276,7 +276,7 @@ describe('BatchManagement - Cross-Project Support', () => {
         analyses: ['Analysis 1', 'Analysis 2'],
         suggestion: 'Samples must share at least one common analysis',
       },
-    } as any);
+    });
 
     const user = userEvent.setup({ delay: null });
     renderComponent();
@@ -319,7 +319,7 @@ describe('BatchManagement - Cross-Project Support', () => {
       name: 'Cross-Project Batch',
       container_ids: ['container1', 'container2'],
       cross_project: true,
-    } as any);
+    });
 
     const user = userEvent.setup({ delay: null });
     renderComponent();

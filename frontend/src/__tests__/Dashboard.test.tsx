@@ -197,7 +197,7 @@ describe('Dashboard', () => {
           sample_types: [{ id: 'st-1', name: 'Whole Blood' }],
           matrix_types: [{ id: 'mx-1', name: 'EDTA Plasma' }],
           qc_types: [],
-        } as Record<string, any[]>)[name] || []
+        } as Record<string, { id: string; name: string }[]>)[name] || []
       )
     );
 

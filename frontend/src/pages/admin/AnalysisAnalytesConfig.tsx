@@ -108,11 +108,12 @@ const AnalysisAnalytesConfig: React.FC = () => {
       setAnalysis(foundAnalysis);
       setRules(rulesData || []);
       setDataTypes(dataTypesData || []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view analysis-analytes configuration');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load configuration');
+        setError(error.response?.data?.detail || 'Failed to load configuration');
       }
     } finally {
       setLoading(false);
@@ -172,8 +173,9 @@ const AnalysisAnalytesConfig: React.FC = () => {
       await loadData();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete analyte rule');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Failed to delete analyte rule');
       setDeleteDialogOpen(false);
     }
   };

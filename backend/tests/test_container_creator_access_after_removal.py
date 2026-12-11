@@ -284,7 +284,7 @@ def removed_creator(migrated_engine):
             "type_id": str(type_id),
         },
     )
-    assert created.status_code == 200, created.text
+    assert created.status_code == 201, created.text
     container_id = created.json()["id"]
     assert created.json()["created_by"] == str(creator_id)
 
@@ -317,7 +317,7 @@ def removed_creator(migrated_engine):
             "type_id": str(type_id),
         },
     )
-    assert peer_created.status_code == 200, peer_created.text
+    assert peer_created.status_code == 201, peer_created.text
     peer_container_id = peer_created.json()["id"]
     peer_linked = _request(
         migrated_engine,

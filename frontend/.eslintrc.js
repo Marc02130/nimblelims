@@ -28,17 +28,21 @@ module.exports = {
     'react/prop-types': 'off',
     '@typescript-eslint/explicit-function-return-type': 'off',
     '@typescript-eslint/explicit-module-boundary-types': 'off',
-    '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    '@typescript-eslint/no-unused-vars': ['error', {
+      argsIgnorePattern: '^_',
+      varsIgnorePattern: '^_',
+      caughtErrorsIgnorePattern: '^_',
+    }],
     'no-console': 'warn',
   },
   overrides: [
     {
-      files: [
-        'src/services/apiService.ts',
-        'src/components/experiments/EntryCapturePanel.tsx',
-      ],
+      // Jest replaces the CommonJS exports object. spyOn(require(...), 'fn')
+      // targets that object. A static import binding is not the same object
+      // under CRA's Babel transform, so require() stays in tests.
+      files: ['**/*.test.ts', '**/*.test.tsx', '**/__tests__/**/*'],
       rules: {
-        '@typescript-eslint/no-explicit-any': 'off',
+        '@typescript-eslint/no-var-requires': 'off',
       },
     },
   ],

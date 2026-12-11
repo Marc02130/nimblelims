@@ -26,7 +26,6 @@ import {
   Science as ScienceIcon,
   Inventory as InventoryIcon,
   ViewList as ViewListIcon,
-  Assessment as AssessmentIcon,
   ExpandMore,
   People,
   Security,
@@ -37,7 +36,6 @@ import {
   Settings as SettingsIcon,
   Assignment as AssignmentIcon,
   Straighten as StraightenIcon,
-  Folder as FolderIcon,
   PrecisionManufacturing as PrecisionManufacturingIcon,
   AltRoute as AltRouteIcon,
   CallSplit as CallSplitIcon,
@@ -120,7 +118,6 @@ interface MainNavProps {
  */
 export const MainNavAdminSection: React.FC<MainNavProps> = ({
   collapsed = false,
-  isMobile = false,
   onNavigate,
 }) => {
   const navigate = useNavigate();

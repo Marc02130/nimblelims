@@ -2,7 +2,6 @@
 Help Entry model for role-filtered help content
 """
 from sqlalchemy import Column, String, Text
-from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from .base import BaseModel
 
 

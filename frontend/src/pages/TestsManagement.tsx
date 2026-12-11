@@ -44,8 +44,8 @@ const TestsManagement: React.FC = () => {
   const [selectedTest, setSelectedTest] = useState<Test | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [lookupData, setLookupData] = useState<{
-    statuses: any[];
-    users: any[];
+    statuses: { id: string; name: string }[];
+    users: { id: string; name: string; username?: string }[];
   }>({
     statuses: [],
     users: [],
@@ -77,7 +77,7 @@ const TestsManagement: React.FC = () => {
       const statuses = Array.isArray(statusesRaw) ? statusesRaw : [];
 
       // Only try to get users if user has permission
-      let users: any[] = [];
+      let users: { id: string; name: string; username?: string }[] = [];
       if (canManageUsers) {
         try {
           const usersData = await apiService.getUsers();
@@ -90,9 +90,13 @@ const TestsManagement: React.FC = () => {
 
       // Enrich tests with names for display – ensure we map over an array
       const testsList = Array.isArray(testsData?.tests) ? testsData.tests : [];
-      const enrichedTests = testsList.map((test: any) => ({
+      const enrichedTests = testsList.map((test: Test & {
+        sample?: { name?: string };
+        analysis?: { name?: string };
+        technician?: { name?: string; username?: string };
+      }) => ({
         ...test,
-        status_name: statuses.find((s: any) => s.id === test.status)?.name || 'Unknown',
+        status_name: statuses.find((s: { id: string; name: string }) => s.id === test.status)?.name || 'Unknown',
         sample_name: test.sample?.name || 'Unknown',
         analysis_name: test.analysis?.name || 'Unknown',
         technician_name: test.technician ? (test.technician.name || test.technician.username) : 'Unassigned',
@@ -100,10 +104,11 @@ const TestsManagement: React.FC = () => {
 
       setTests(enrichedTests);
       setLookupData({ statuses, users });
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      if (error.response?.status === 403) {
         setError('Access denied: You do not have permission to view these tests. Client users can only view tests for samples from their own client\'s projects.');
-      } else if (err.response?.status === 404) {
+      } else if (error.response?.status === 404) {
         setError('No tests found. This may be due to access restrictions.');
       } else {
         setError(apiErrorText(err, 'Failed to load tests'));
@@ -118,12 +123,12 @@ const TestsManagement: React.FC = () => {
       const test = await apiService.getTest(testId);
       setSelectedTest(test);
       setShowForm(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorText(err, 'Failed to load test'));
     }
   };
 
-  const handleUpdateTest = async (testData: any) => {
+  const handleUpdateTest = async (testData: unknown) => {
     if (!selectedTest) return;
     // The open form renders the refusal. Setting the page alert as well showed
     // the same sentence twice.
@@ -180,6 +185,7 @@ const TestsManagement: React.FC = () => {
       width: 100,
       getActions: (params) => [
         <GridActionsCellItem
+          key={`edit-${params.id}`}
           icon={
             <Tooltip title="Edit test">
               <EditIcon />

@@ -12,7 +12,7 @@ import {
   ListItem,
   ListItemText,
 } from '@mui/material';
-import { Formik, Form, Field } from 'formik';
+import { Formik, Form, Field, FieldProps } from 'formik';
 import * as Yup from 'yup';
 import { useUser } from '../contexts/UserContext';
 
@@ -43,8 +43,9 @@ const ChangePassword: React.FC = () => {
     try {
       await changePassword(values.current_password, values.new_password);
       setLoading(false);
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: { message?: string; msg?: string; code?: string; errors?: string[]; preview?: unknown; candidates?: Array<{ routing_map_id: string; tat_min?: number; tat_max?: number; process_names?: string[] }> }; message?: string } } };
+      const detail = error?.response?.data?.detail;
       if (detail?.code === 'password_complexity' && Array.isArray(detail.errors)) {
         setErrorsList(detail.errors);
         setError('Password does not meet complexity requirements');
@@ -53,7 +54,7 @@ const ChangePassword: React.FC = () => {
       } else if (detail?.message) {
         setError(detail.message);
       } else {
-        setError(err?.message || 'Failed to change password');
+        setError(error?.message || 'Failed to change password');
       }
       setLoading(false);
     }
@@ -111,7 +112,7 @@ const ChangePassword: React.FC = () => {
             {({ isValid }) => (
               <Form>
                 <Field name="current_password">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Current password"
@@ -126,7 +127,7 @@ const ChangePassword: React.FC = () => {
                   )}
                 </Field>
                 <Field name="new_password">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="New password"
@@ -141,7 +142,7 @@ const ChangePassword: React.FC = () => {
                   )}
                 </Field>
                 <Field name="confirm_password">
-                  {({ field, meta }: any) => (
+                  {({ field, meta }: FieldProps) => (
                     <TextField
                       {...field}
                       label="Confirm new password"

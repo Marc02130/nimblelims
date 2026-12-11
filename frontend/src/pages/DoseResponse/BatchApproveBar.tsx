@@ -33,8 +33,9 @@ const BatchApproveBar: React.FC<Props> = ({ runId, category, pendingCount, onDon
     try {
       await apiService.batchReviewDoseResponse(runId, category, 'approved');
       onDone();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Batch approve failed');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      setError(error.response?.data?.detail || 'Batch approve failed');
     } finally {
       setLoading(false);
     }

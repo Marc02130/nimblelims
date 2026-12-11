@@ -27,6 +27,13 @@ from tests.test_calculation_attempts_s9_api import (  # noqa: F401
     _copy_raw,
     _run_with_raw,
 )
+from tests.test_calculation_result_entry_s6 import _started_run
+from tests.test_result_promotion import (  # noqa: F401
+    analysis_and_analyte,
+    auth_headers,
+    sample_id,
+    template_id,
+)
 
 
 @pytest.fixture
@@ -35,13 +42,6 @@ def r_stub():
     app.dependency_overrides[calculation_r_client] = lambda: stub
     yield stub
     app.dependency_overrides.pop(calculation_r_client, None)
-from tests.test_calculation_result_entry_s6 import _started_run
-from tests.test_result_promotion import (
-    analysis_and_analyte,
-    auth_headers,
-    sample_id,
-    template_id,
-)
 
 
 def _binding(entry_type: str, field_name: str, match: Optional[dict] = None) -> dict:
@@ -485,7 +485,6 @@ def test_sample_name_and_qc_type_together_exclude_a_different_spike(
     client, auth_headers, analysis_and_analyte, sample_id, template_id, db_session, r_stub, test_admin_user
 ):
     ids = analysis_and_analyte
-    name = f"OD-{uuid4().hex[:8]}"
     subject = db_session.get(Sample, UUID(sample_id))
     subject.qc_type = None
     db_session.commit()

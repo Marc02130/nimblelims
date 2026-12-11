@@ -1,28 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Box,
-  Typography,
-  Button,
-  Alert,
-  CircularProgress,
-  TextField,
-  InputAdornment,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
-  Chip,
-  Tooltip,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-} from '@mui/material';
+import {Box, Typography, Button, Alert, CircularProgress, TextField, InputAdornment, IconButton, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow} from '@mui/material';
 import {
   Add,
   Edit,
@@ -58,7 +35,7 @@ interface TestBattery {
 }
 
 const TestBatteriesManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [batteries, setBatteries] = useState<TestBattery[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -104,11 +81,12 @@ const TestBatteriesManagement: React.FC = () => {
       );
       
       setBatteries(batteriesWithAnalyses);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view test batteries management');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load test batteries');
+        setError(error.response?.data?.detail || 'Failed to load test batteries');
       }
     } finally {
       setLoading(false);
@@ -221,11 +199,12 @@ const TestBatteriesManagement: React.FC = () => {
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
       await loadBatteries();
-    } catch (err: any) {
-      if (err.response?.status === 409) {
-        setDeleteError(err.response?.data?.detail || 'Cannot delete: battery is referenced by tests');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 409) {
+        setDeleteError(error.response?.data?.detail || 'Cannot delete: battery is referenced by tests');
       } else {
-        setDeleteError(err.response?.data?.detail || 'Failed to delete battery');
+        setDeleteError(error.response?.data?.detail || 'Failed to delete battery');
       }
     }
   };
@@ -495,7 +474,7 @@ const TestBatteriesManagement: React.FC = () => {
             </Alert>
           )}
           <DialogContentText>
-            Are you sure you want to delete "{deleteTarget?.name}"? This action cannot be undone.
+            Are you sure you want to delete &quot;{deleteTarget?.name}&quot;? This action cannot be undone.
             {deleteError && (
               <Typography variant="body2" color="error" sx={{ mt: 1 }}>
                 {deleteError}

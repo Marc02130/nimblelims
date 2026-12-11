@@ -22,12 +22,22 @@ import * as yup from 'yup';
 import CustomAttributeField from '../common/CustomAttributeField';
 import { apiService } from '../../services/apiService';
 
+interface CustomAttributeRules {
+  max_length?: number;
+  min_length?: number;
+  min?: number;
+  max?: number;
+  min_date?: string;
+  max_date?: string;
+  options?: string[];
+}
+
 interface CustomAttributeConfig {
   id: string;
   entity_type: string;
   attr_name: string;
   data_type: 'text' | 'number' | 'date' | 'boolean' | 'select';
-  validation_rules: Record<string, any>;
+  validation_rules: CustomAttributeRules;
   description?: string;
   active: boolean;
 }
@@ -52,35 +62,37 @@ interface ClientProjectFormProps {
     name: string;
     description?: string;
     client_id: string;
-    custom_attributes?: Record<string, any>;
+    custom_attributes?: Record<string, unknown>;
   }) => Promise<void>;
   existingNames?: string[];
   readOnly?: boolean;
 }
 
-const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Record<string, any> => {
-  const customAttrsSchema: Record<string, any> = {};
+const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]) => {
+  const customAttrsSchema: Record<string, yup.AnySchema> = {};
   
   configs.forEach((config) => {
     if (!config.active) return;
     
     // Use the attribute name directly (not the full path)
     const fieldName = config.attr_name;
-    let fieldSchema: any = null;
+    let fieldSchema: yup.AnySchema | null = null;
     
     switch (config.data_type) {
-      case 'text':
-        fieldSchema = yup.string().nullable();
+      case 'text': {
+        let textSchema = yup.string().nullable();
         if (config.validation_rules?.max_length) {
-          fieldSchema = fieldSchema.max(config.validation_rules.max_length);
+          textSchema = textSchema.max(config.validation_rules.max_length);
         }
         if (config.validation_rules?.min_length) {
-          fieldSchema = fieldSchema.min(config.validation_rules.min_length);
+          textSchema = textSchema.min(config.validation_rules.min_length);
         }
+        fieldSchema = textSchema;
         break;
+      }
       
-      case 'number':
-        fieldSchema = yup.number()
+      case 'number': {
+        let numberSchema = yup.number()
           .nullable()
           .transform((value, originalValue) => {
             // Handle empty strings
@@ -97,24 +109,26 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Reco
             return typeof value === 'number' && !isNaN(value);
           });
         if (config.validation_rules?.min !== undefined) {
-          fieldSchema = fieldSchema.min(
+          numberSchema = numberSchema.min(
             config.validation_rules.min,
             `Value must be at least ${config.validation_rules.min}`
           );
         }
         if (config.validation_rules?.max !== undefined) {
-          fieldSchema = fieldSchema.max(
+          numberSchema = numberSchema.max(
             config.validation_rules.max,
             `Value must be at most ${config.validation_rules.max}`
           );
         }
+        fieldSchema = numberSchema;
         break;
+      }
       
-      case 'date':
+      case 'date': {
         // Date values come as ISO strings, so we need to transform them
-        fieldSchema = yup.mixed()
+        let dateSchema = yup.mixed()
           .nullable()
-          .transform((value, originalValue) => {
+          .transform((value, _originalValue) => {
             // If it's already a Date, return it
             if (value instanceof Date) return value;
             // If it's a string (ISO format), convert to Date
@@ -129,37 +143,42 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]): Reco
             return value instanceof Date && !isNaN(value.getTime());
           });
         if (config.validation_rules?.min_date) {
-          fieldSchema = fieldSchema.test(
+          const minDateValue = config.validation_rules.min_date;
+          dateSchema = dateSchema.test(
             'min-date',
-            `Date must be on or after ${config.validation_rules.min_date}`,
-            function(value: any) {
+            `Date must be on or after ${minDateValue}`,
+            function(value) {
               if (!value) return true; // Allow null/undefined
-              const minDate = new Date(config.validation_rules.min_date);
-              return value >= minDate;
+              const minDate = new Date(minDateValue);
+              return (value as Date) >= minDate;
             }
           );
         }
         if (config.validation_rules?.max_date) {
-          fieldSchema = fieldSchema.test(
+          const maxDateValue = config.validation_rules.max_date;
+          dateSchema = dateSchema.test(
             'max-date',
-            `Date must be on or before ${config.validation_rules.max_date}`,
-            function(value: any) {
+            `Date must be on or before ${maxDateValue}`,
+            function(value) {
               if (!value) return true; // Allow null/undefined
-              const maxDate = new Date(config.validation_rules.max_date);
-              return value <= maxDate;
+              const maxDate = new Date(maxDateValue);
+              return (value as Date) <= maxDate;
             }
           );
         }
+        fieldSchema = dateSchema;
         break;
+      }
       
       case 'boolean':
         fieldSchema = yup.boolean().nullable();
         break;
       
-      case 'select':
+      case 'select': {
         const options = config.validation_rules?.options || [];
         fieldSchema = yup.string().oneOf([...options, ''], `Must be one of: ${options.join(', ')}`).nullable();
         break;
+      }
       
       default:
         fieldSchema = yup.mixed().nullable();
@@ -191,7 +210,7 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
   const [loadingClients, setLoadingClients] = useState(true);
   const [customAttributeConfigs, setCustomAttributeConfigs] = useState<CustomAttributeConfig[]>([]);
   const [configsError, setConfigsError] = useState<string | null>(null);
-  const [loadingConfigs, setLoadingConfigs] = useState(false);
+  const [_loadingConfigs, setLoadingConfigs] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -209,8 +228,9 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
         active: true,
       });
       setCustomAttributeConfigs(response.configs || []);
-    } catch (err: any) {
-      setConfigsError(err.response?.data?.detail || 'Failed to load custom fields');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setConfigsError((error.response?.data?.detail as string | undefined) || 'Failed to load custom fields');
       console.error('Error loading custom attribute configs:', err);
     } finally {
       setLoadingConfigs(false);
@@ -222,8 +242,9 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
       setLoadingClients(true);
       const clientsData = await apiService.getClients();
       setClients(clientsData || []);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load clients');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      setError((error.response?.data?.detail as string | undefined) || 'Failed to load clients');
     } finally {
       setLoadingClients(false);
     }
@@ -234,7 +255,7 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
       name: clientProject?.name || '',
       description: clientProject?.description || '',
       client_id: clientProject?.client_id || '',
-      custom_attributes: (clientProject as any)?.custom_attributes || {},
+      custom_attributes: (clientProject as { custom_attributes?: Record<string, unknown> } | null | undefined)?.custom_attributes || {},
     },
     validationSchema: useMemo(() => yup.object({
       name: yup
@@ -266,8 +287,9 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
         });
         formik.resetForm();
         onClose();
-      } catch (err: any) {
-        setError(err.response?.data?.detail || 'Failed to save client project');
+      } catch (err: unknown) {
+        const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+        setError((error.response?.data?.detail as string | undefined) || 'Failed to save client project');
       } finally {
         setLoading(false);
       }
@@ -372,19 +394,19 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
                 <Grid container spacing={2}>
                   {customAttributeConfigs.map((config) => {
                     const fieldError = formik.errors?.custom_attributes && typeof formik.errors.custom_attributes === 'object' && !Array.isArray(formik.errors.custom_attributes)
-                      ? (formik.errors.custom_attributes as Record<string, any>)[config.attr_name]
+                      ? (formik.errors.custom_attributes as Record<string, unknown>)[config.attr_name]
                       : undefined;
                     const fieldTouched = formik.touched?.custom_attributes && typeof formik.touched.custom_attributes === 'object' && !Array.isArray(formik.touched.custom_attributes)
-                      ? (formik.touched.custom_attributes as Record<string, any>)[config.attr_name]
+                      ? (formik.touched.custom_attributes as Record<string, unknown>)[config.attr_name]
                       : false;
 
                     return (
                       <Grid key={config.id} size={{ xs: 12, sm: 6 }}>
                         <CustomAttributeField
                           config={config}
-                          value={(formik.values.custom_attributes as Record<string, any>)?.[config.attr_name]}
+                          value={(formik.values.custom_attributes as Record<string, unknown>)?.[config.attr_name]}
                           onChange={(value) => {
-                            const newCustomAttrs = { ...(formik.values.custom_attributes as Record<string, any>) };
+                            const newCustomAttrs = { ...(formik.values.custom_attributes as Record<string, unknown>) };
                             if (value === null || value === undefined || value === '') {
                               delete newCustomAttrs[config.attr_name];
                             } else {
@@ -402,7 +424,7 @@ const ClientProjectForm: React.FC<ClientProjectFormProps> = ({
                             formik.setFieldTouched(fieldPath, true);
                             formik.validateField(fieldPath);
                           }}
-                          error={fieldTouched && !!fieldError}
+                          error={Boolean(fieldTouched) && Boolean(fieldError)}
                           helperText={fieldTouched && fieldError ? String(fieldError) : config.description}
                           disabled={readOnly}
                         />

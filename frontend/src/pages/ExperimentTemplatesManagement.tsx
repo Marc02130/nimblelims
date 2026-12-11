@@ -382,7 +382,7 @@ const ExperimentTemplatesManagement: React.FC = () => {
     Array<{ id: string; name: string; operation: string }>
   >([]);
   const [reagentOptions, setReagentOptions] = useState<{ id: string; name: string }[]>([]);
-  const [instrumentOptions, setInstrumentOptions] = useState<{ id: string; name: string }[]>([]);
+  const [_instrumentOptions, setInstrumentOptions] = useState<{ id: string; name: string }[]>([]);
   const [instrumentTypeOptions, setInstrumentTypeOptions] = useState<{ id: string; name: string }[]>([]);
 
   // Create FieldDefinition (entry columns — not Custom Fields for Sample/Test)

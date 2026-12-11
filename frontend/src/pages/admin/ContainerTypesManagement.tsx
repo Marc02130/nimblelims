@@ -42,7 +42,7 @@ interface ContainerType {
 }
 
 const ContainerTypesManagement: React.FC = () => {
-  const { user, hasPermission } = useUser();
+  const { hasPermission } = useUser();
   const [containerTypes, setContainerTypes] = useState<ContainerType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,11 +64,12 @@ const ContainerTypesManagement: React.FC = () => {
       setError(null);
       const data = await apiService.getContainerTypes();
       setContainerTypes(data || []);
-    } catch (err: any) {
-      if (err.response?.status === 403) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 403) {
         setError('You do not have permission to view container types');
       } else {
-        setError(err.response?.data?.detail || 'Failed to load container types');
+        setError(error.response?.data?.detail || 'Failed to load container types');
       }
     } finally {
       setLoading(false);
@@ -124,11 +125,12 @@ const ContainerTypesManagement: React.FC = () => {
       await loadContainerTypes();
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
-    } catch (err: any) {
-      if (err.response?.status === 400) {
-        setError(err.response?.data?.detail || 'Cannot delete container type that is in use');
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: string; message?: string } } };
+      if (error.response?.status === 400) {
+        setError(error.response?.data?.detail || 'Cannot delete container type that is in use');
       } else {
-        setError(err.response?.data?.detail || 'Failed to delete container type');
+        setError(error.response?.data?.detail || 'Failed to delete container type');
       }
       setDeleteDialogOpen(false);
     }

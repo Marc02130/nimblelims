@@ -10,7 +10,6 @@ from models.container import Container
 from models.user import User
 from models.user import Role
 from models.user import Permission
-from tests._legacy_models import RolePermission
 from datetime import datetime
 from uuid import uuid4, UUID
 from models.project import ProjectUser
@@ -1183,8 +1182,6 @@ class TestBatchesAPI:
         from models.sample import Sample
         from models.project import Project
         from models.client import Client
-        from models.test import Test
-        from models.analysis import Analysis
         
         # Create client and project
         client_org = Client(

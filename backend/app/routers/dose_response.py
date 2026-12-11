@@ -11,11 +11,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-_logger = logging.getLogger(__name__)
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.core.rbac import require_experiment_manage
 from app.core.required_reason import require_reason
@@ -43,6 +40,8 @@ from models.dose_response import (
 )
 from models.flexible_experiment import LimsRunData, LimsRun
 from models.user import User
+
+_logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/lims-runs", tags=["dose-response"])
 
@@ -345,7 +344,7 @@ def get_result_svg(
         points=points,
         model=result.model,
         excluded_point_ids=list(excluded_ids),
-        x_label=f"Concentration",
+        x_label="Concentration",
         y_label="% Inhibition",
         title=sample.name if sample else str(result.sample_id),
     )

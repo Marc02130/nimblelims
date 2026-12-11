@@ -18,7 +18,7 @@
 
 | Location | Use |
 |----------|-----|
-| **[`UAT_Scripts/`](../../../UAT_Scripts/)** | Primary home: `uat-<topic>.md`, runners, `*_results.md` |
+| **[`UAT_Scripts/`](../../../../UAT_Scripts/)** | Primary home: `uat-<topic>.md`, runners, `*_results.md` |
 | **This folder** | Process notes, templates, optional feature-specific UAT notes |
 
 Prefer adding scripts next to existing UAT scripts so operators find them in one place.
@@ -37,7 +37,7 @@ Prefer adding scripts next to existing UAT scripts so operators find them in one
 3. Capture evidence (screenshots, IDs) for failures. Keep that evidence on the test machine.  
 4. **All must-pass cases green** (or written waiver) before merge.
 
-Seed passwords for UAT use `--secrets-out` only. See [`UAT_Scripts/uat-seed-secrets.md`](../../../UAT_Scripts/uat-seed-secrets.md) and [`manuals/uat-artifacts.md`](../../../manuals/uat-artifacts.md).
+Seed passwords for UAT use `--secrets-out` only. See [`UAT_Scripts/uat-seed-secrets.md`](../../../../UAT_Scripts/uat-seed-secrets.md) and [`manuals/uat-artifacts.md`](../../../../manuals/uat-artifacts.md).
 
 ## Evidence stays local
 
@@ -88,5 +88,5 @@ Pass / Fail — signature
 
 - [Parent process](../README.md)  
 - [Dogfood](../dogfood/README.md)  
-- Existing scripts: [`UAT_Scripts/`](../../../UAT_Scripts/)  
-- Backups and secrets: [`manuals/uat-artifacts.md`](../../../manuals/uat-artifacts.md)  
+- Existing scripts: [`UAT_Scripts/`](../../../../UAT_Scripts/)  
+- Backups and secrets: [`manuals/uat-artifacts.md`](../../../../manuals/uat-artifacts.md)  

@@ -17,8 +17,8 @@ import { apiService } from '../../services/apiService';
 import { formatInstant } from '../../utils/localDate';
 
 /** Safely convert a FastAPI/Pydantic error to a display string. */
-const apiErrorMsg = (err: any, fallback: string): string => {
-  const detail = err?.response?.data?.detail;
+const apiErrorMsg = (err: unknown, fallback: string): string => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail) && detail.length > 0) return detail[0]?.msg || fallback;
   return fallback;
@@ -73,8 +73,9 @@ const DoseResponseTab: React.FC<Props> = ({ runId, runStatus }) => {
       const data = await apiService.getDoseResponseSummary(runId);
       setSummary(data);
       return data;
-    } catch (err: any) {
-      if (err.response?.status !== 404) {
+    } catch (err: unknown) {
+      const error = err as { message?: string; response?: { status?: number; data?: { detail?: unknown; message?: string } } };
+      if (error.response?.status !== 404) {
         setError(apiErrorMsg(err, 'Failed to load summary'));
       }
       return null;
@@ -111,7 +112,7 @@ const DoseResponseTab: React.FC<Props> = ({ runId, runStatus }) => {
     try {
       await apiService.triggerDoseResponseFit(runId);
       await loadSummary();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(apiErrorMsg(err, 'Failed to trigger fit'));
     } finally {
       setFitting(false);
