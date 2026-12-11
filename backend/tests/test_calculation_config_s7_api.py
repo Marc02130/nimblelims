@@ -122,7 +122,10 @@ def test_the_catalog_needs_a_login(client: TestClient) -> None:
 def test_no_route_serves_constants_or_runs_r(client: TestClient) -> None:
     from app.main import app
 
-    paths = [getattr(route, "path", "") for route in app.routes]
+    from tests.route_table import iter_api_routes
+
+    # FastAPI 0.167 keeps included routers off the top-level path list.
+    paths = [path for path, _route in iter_api_routes(app)]
     s7 = [p for p in paths if "calculation" in p]
     assert s7, "the S7 routes are mounted"
     for path in paths:
