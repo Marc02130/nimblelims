@@ -21,19 +21,24 @@ ROLE_NAME_RANK = {
     "Client": 1,
 }
 
+# Roles that count as lab staff when held by a System client user. Must match
+# is_system_client_staff() in the database.
+LAB_STAFF_ROLE_NAMES = frozenset({"Administrator", "Lab Manager", "Lab Technician"})
+
 
 def is_system_client_or_admin(user: User) -> bool:
     """
-    Check if user is Administrator or associated with System client (lab employees).
-    System client users and Administrators have full access to all data.
-    A user whose role is inactive has neither.
+    Check if user is Administrator or a lab employee on the System client.
+    Administrators and System client users with a lab staff role have full
+    access to all data. Any other role on the System client (e.g. Client)
+    is not lab staff. A user whose role is inactive has neither.
     """
     role_name = active_role_name(user)
     if role_name is None:
         return False
     if role_name == "Administrator":
         return True
-    if user.client_id == SYSTEM_CLIENT_ID:
+    if user.client_id == SYSTEM_CLIENT_ID and role_name in LAB_STAFF_ROLE_NAMES:
         return True
     return False
 
