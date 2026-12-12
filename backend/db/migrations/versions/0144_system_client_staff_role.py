@@ -10,10 +10,10 @@ System client as a lab employee and never looked at the role. A Client-role
 client projects, client rows, and projects.
 
 ``is_system_client_staff()`` returns true only for a System client user whose
-active role is Administrator, Lab Manager, or Lab Technician (the roles
-``has_experiment_access`` already treats as lab staff). The four places above
-use it in place of the bare ``client_id`` comparison. Other roles on the
-System client fall through to the same rules as any other client's users.
+role is active and is not the portal ``Client`` role (the same exclusion
+``has_param_def_read`` uses). The four places above use it in place of the
+bare ``client_id`` comparison. A Client-role user on the System client falls
+through to the same rules as any other client's portal users.
 
 No rows are changed. Downgrade restores the previous definitions.
 """
@@ -45,7 +45,7 @@ AS $$
         WHERE u.id = public.current_user_id()
           AND u.client_id = '{SYSTEM_CLIENT_ID}'::UUID
           AND r.active = true
-          AND r.name IN ('Administrator', 'Lab Manager', 'Lab Technician')
+          AND r.name <> 'Client'
     );
 $$;
 """
@@ -184,8 +184,7 @@ $$;
 
 
 _HAS_PROJECT_ACCESS = _has_project_access(
-    "user_client_id = system_client_id "
-    "AND user_role IN ('Administrator', 'Lab Manager', 'Lab Technician')"
+    "user_client_id = system_client_id AND user_role <> 'Client'"
 )
 _HAS_PROJECT_ACCESS_0140 = _has_project_access("user_client_id = system_client_id")
 
