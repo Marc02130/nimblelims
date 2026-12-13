@@ -1111,14 +1111,17 @@ def bulk_accession_samples(
     
     # Check for duplicate container names
     from models.container import Container
-    existing_containers = db.query(Container).filter(
-        Container.name.in_(container_names),
-        Container.client_id.is_not_distinct_from(current_user.client_id),
-        Container.active == True
-    ).all()
-    
-    if existing_containers:
-        duplicate_containers = [c.name for c in existing_containers]
+    from app.services.container_names import taken_container_names
+    repeated = sorted({n for n in container_names if container_names.count(n) > 1})
+    if repeated:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Duplicate container names found: {', '.join(repeated)}"
+        )
+    duplicate_containers = taken_container_names(
+        db, container_names, current_user.client_id
+    )
+    if duplicate_containers:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Duplicate container names found: {', '.join(duplicate_containers)}"

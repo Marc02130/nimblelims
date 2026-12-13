@@ -28,6 +28,7 @@ from app.core.rbac import (
     require_batch_delete, validate_client_access
 )
 from app.core.patch_fields import explicit_updates
+from app.services.container_names import taken_container_names
 from datetime import datetime, timezone
 
 from app.core.lab_time import current_lab_day, days_from_today, resolve_lab_timezone
@@ -975,8 +976,14 @@ def create_batch(
             db.flush()  # Get the ID without committing
             
             # Create a new container for the QC sample
+            qc_container_name = f"QC-{batch.name}-{qc_idx + 1}"
+            if taken_container_names(db, [qc_container_name], current_user.client_id):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="QC container name already exists"
+                )
             qc_container = Container(
-                name=f"QC-{batch.name}-{qc_idx + 1}",
+                name=qc_container_name,
                 description=f"Container for QC sample {qc_sample_name}",
                 type_id=qc_addition.container_type_id,
                 row=1,
