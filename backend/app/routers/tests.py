@@ -317,7 +317,8 @@ def update_test(
     }
     ```
     
-    Returns 404 if test not found, 403 if user lacks access (RLS enforced).
+    Returns 404 if test not found, 403 if user lacks access (RLS enforced),
+    400 if sample_id differs from the test's current sample.
     All updates are performed in a single atomic transaction.
     """
     test = db.query(Test).filter(
@@ -335,6 +336,15 @@ def update_test(
     validate_client_access(current_user, test.sample.project.client_id)
     
     updates = explicit_updates(test_data, test, refuse_null={"active"})
+    # Results hang off the test, not the sample, so moving a test would carry
+    # its results and review onto another specimen. The sample is fixed at
+    # creation; it may only be echoed back unchanged.
+    if "sample_id" in updates:
+        if updates.pop("sample_id") != test.sample_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A test cannot be moved to another sample"
+            )
     if "custom_attributes" in updates:
         if updates["custom_attributes"] is None:
             test.custom_attributes = None
