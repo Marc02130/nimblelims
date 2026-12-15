@@ -27,6 +27,7 @@ from app.schemas.aliquot_plan import (
     METHOD_PROFILES,
 )
 from app.core.rbac import validate_client_access
+from app.services.container_names import taken_container_names
 from app.services.contents_amount import debit_contents_amount
 from app.services.sample_naming import minted_child_name
 from models.entry import (
@@ -1130,6 +1131,15 @@ class AliquotPlanService:
                     },
                 )
             name = r.dest_container_name or f"ALIQUOT-{uuid4().hex[:8]}"
+            owner_client = self.current_user.client_id if self.current_user else None
+            if taken_container_names(self.db, [name], owner_client):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "dest_container_name_taken",
+                        "message": "Destination container name already exists.",
+                    },
+                )
             dest_c = Container(
                 name=name,
                 type_id=type_id,

@@ -5,8 +5,9 @@ submits a container name that another client already stored. Row-level security
 hides that row. The save still hits the database-wide unique index on
 ``containers.name``. These tests state the safe behavior: that name is saved
 for the caller, the same way an unused name is, and the other client's row is
-left in place. A name already stored for the caller's own client is still
-refused, including a name on a project the caller cannot read.
+left in place. A name the caller can already read is still refused. A name on
+another project of the caller's own client that RLS hides is saved too, so the
+outcome cannot confirm it.
 
 The other client's row is committed before the request. A fix that only runs
 the same visibility query again still misses that row and still hits the
@@ -678,18 +679,19 @@ def test_lab_manager_create_other_client_name_is_saved(
     _victim_intact(migrated_engine, name_world)
 
 
-def test_create_same_client_hidden_name_is_refused(
+def test_create_same_client_hidden_name_is_saved(
     lims_app_client, name_world, migrated_engine
 ):
-    """A name this client already stores is refused even when RLS hides the row."""
+    """A name RLS hides is saved like an unused one, so a refusal cannot confirm it."""
     assert _visible(migrated_engine, name_world["attacker"], name_world["colleague_name"]) == 0
     before = _named(migrated_engine, name_world["colleague_name"])
     response = _post_container(
         lims_app_client, _tech(name_world), name_world, name_world["colleague_name"]
     )
-    assert response.status_code in (400, 409), response.text
+    assert response.status_code == 201, response.text
     _no_foreign_notes(response, name_world)
-    assert _named(migrated_engine, name_world["colleague_name"]) == before
+    assert response.json()["created_by"] == name_world["attacker"]
+    assert _named(migrated_engine, name_world["colleague_name"]) == before + 1
     _colleague_intact(migrated_engine, name_world)
 
 
@@ -736,7 +738,7 @@ def test_rename_to_other_client_name_is_saved(
     _victim_intact(migrated_engine, name_world)
 
 
-def test_rename_to_same_client_hidden_name_is_refused(
+def test_rename_to_same_client_hidden_name_is_saved(
     lims_app_client, name_world, migrated_engine
 ):
     response = _patch_name(
@@ -745,16 +747,11 @@ def test_rename_to_same_client_hidden_name_is_refused(
         name_world["mine_container"],
         name_world["colleague_name"],
     )
-    assert response.status_code in (400, 409), response.text
+    assert response.status_code == 200, response.text
     _no_foreign_notes(response, name_world)
-    assert _named(migrated_engine, name_world["colleague_name"]) == 1
-    assert _named(migrated_engine, name_world["mine_name"]) == 1
-    mine = _one(
-        migrated_engine,
-        "SELECT name FROM containers WHERE id = CAST(:id AS uuid)",
-        {"id": name_world["mine_container"]},
-    )
-    assert mine["name"] == name_world["mine_name"]
+    assert response.json()["id"] == name_world["mine_container"]
+    assert _named(migrated_engine, name_world["colleague_name"]) == 2
+    assert _named(migrated_engine, name_world["mine_name"]) == 0
     _colleague_intact(migrated_engine, name_world)
 
 
@@ -815,7 +812,7 @@ def test_receive_additional_other_client_barcode_is_saved(
     _victim_intact(migrated_engine, name_world)
 
 
-def test_receive_same_client_hidden_barcode_is_refused(
+def test_receive_same_client_hidden_barcode_is_saved(
     lims_app_client, name_world, migrated_engine
 ):
     before_samples = _super(
@@ -826,16 +823,16 @@ def test_receive_same_client_hidden_barcode_is_refused(
     response = _receive(
         lims_app_client, _tech(name_world), name_world, name_world["colleague_name"]
     )
-    assert response.status_code in (400, 409), response.text
+    assert response.status_code == 201, response.text
     _no_foreign_notes(response, name_world)
-    assert _named(migrated_engine, name_world["colleague_name"]) == 1
+    assert _named(migrated_engine, name_world["colleague_name"]) == 2
     assert (
         _super(
             migrated_engine,
             "SELECT count(*) FROM samples WHERE project_id = CAST(:p AS uuid)",
             {"p": name_world["attacker_project"]},
         )
-        == before_samples
+        == before_samples + 1
     )
     _colleague_intact(migrated_engine, name_world)
 
@@ -864,7 +861,7 @@ def test_bulk_other_client_container_name_is_saved(
     _victim_intact(migrated_engine, name_world)
 
 
-def test_bulk_same_client_hidden_container_name_is_refused(
+def test_bulk_same_client_hidden_container_name_is_saved(
     lims_app_client, name_world, migrated_engine
 ):
     before_samples = _super(
@@ -875,15 +872,15 @@ def test_bulk_same_client_hidden_container_name_is_refused(
     response = _bulk(
         lims_app_client, _tech(name_world), name_world, name_world["colleague_name"]
     )
-    assert response.status_code in (400, 409), response.text
+    assert response.status_code == 201, response.text
     _no_foreign_notes(response, name_world)
-    assert _named(migrated_engine, name_world["colleague_name"]) == 1
+    assert _named(migrated_engine, name_world["colleague_name"]) == 2
     assert (
         _super(
             migrated_engine,
             "SELECT count(*) FROM samples WHERE project_id = CAST(:p AS uuid)",
             {"p": name_world["attacker_project"]},
         )
-        == before_samples
+        == before_samples + 1
     )
     _colleague_intact(migrated_engine, name_world)
