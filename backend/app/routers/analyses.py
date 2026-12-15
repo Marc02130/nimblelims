@@ -27,6 +27,7 @@ from app.schemas.asked_for import (
 from app.services.asked_for_service import AskedForService
 from app.core.security import get_current_user, get_user_permissions
 from app.core.rbac import (
+    require_analysis_catalog_read,
     require_any_permission,
     require_config_edit,
     require_param_def_read,
@@ -69,11 +70,12 @@ def get_analyses(
     active: Optional[bool] = Query(None, description="Filter by active status"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=500, description="Page size (max 500)"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_analysis_catalog_read),
     db: Session = Depends(get_db)
 ):
     """
     Get all analyses with optional filtering and pagination.
+    Requires a laboratory permission; read-only portal accounts are refused.
     - search: Filter by name or method (case-insensitive)
     - active: Filter by active status (default: show all for config:edit users, only active for others)
     - Supports pagination via page and size parameters
@@ -134,11 +136,12 @@ def get_analyses(
 @router.get("/{analysis_id}", response_model=AnalysisResponse)
 def get_analysis(
     analysis_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_analysis_catalog_read),
     db: Session = Depends(get_db)
 ):
     """
     Get a single analysis by ID.
+    Requires a laboratory permission; read-only portal accounts are refused.
     Returns 404 if analysis not found.
     """
     try:

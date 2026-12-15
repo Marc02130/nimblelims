@@ -1,7 +1,7 @@
 """Notebook entries follow the parent experiment's stamped client.
 
-Revision ID: 0144_entries_experiment_client
-Revises: 0143_container_names_client
+Revision ID: 0146_entries_experiment_client
+Revises: 0145_container_names_visible
 
 0138 stamps ``experiments.client_id`` from the creator and never changes it.
 The ``entries``, ``entry_field_values`` and ``entry_field_definitions``
@@ -22,8 +22,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0144_entries_experiment_client"
-down_revision = "0143_container_names_client"
+revision = "0146_entries_experiment_client"
+down_revision = "0145_container_names_visible"
 branch_labels = None
 depends_on = None
 

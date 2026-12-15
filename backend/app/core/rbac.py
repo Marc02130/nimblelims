@@ -21,19 +21,24 @@ ROLE_NAME_RANK = {
     "Client": 1,
 }
 
+# The client-portal role. A System client user holding it is not lab staff.
+# Must match is_system_client_staff() in the database.
+CLIENT_PORTAL_ROLE_NAME = "Client"
+
 
 def is_system_client_or_admin(user: User) -> bool:
     """
-    Check if user is Administrator or associated with System client (lab employees).
-    System client users and Administrators have full access to all data.
-    A user whose role is inactive has neither.
+    Check if user is Administrator or a lab employee on the System client.
+    Administrators and System client users on any role other than the
+    Client portal role have full access to all data. A Client-role user on
+    the System client is not lab staff. A user whose role is inactive has neither.
     """
     role_name = active_role_name(user)
     if role_name is None:
         return False
     if role_name == "Administrator":
         return True
-    if user.client_id == SYSTEM_CLIENT_ID:
+    if user.client_id == SYSTEM_CLIENT_ID and role_name != CLIENT_PORTAL_ROLE_NAME:
         return True
     return False
 
@@ -333,6 +338,39 @@ def require_param_def_read(current_user: User = Depends(_param_def_permission)) 
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Client role cannot read method parameters",
+        )
+    return current_user
+
+
+_analysis_catalog_permission = require_any_permission(
+    [
+        "config:edit",
+        "test:configure",
+        "analysis:manage",
+        "test:assign",
+        "test:update",
+        "result:enter",
+        "batch:manage",
+        "experiment:manage",
+    ],
+    detail="Laboratory permission required to read the analysis catalog",
+)
+
+
+def require_analysis_catalog_read(
+    current_user: User = Depends(_analysis_catalog_permission),
+) -> User:
+    """Assay catalog (price, method, turnaround, shelf life, custom attributes).
+
+    Lab staff who configure, order, run, or batch work. Read-only portal
+    accounts are refused, and the Client role is refused by name so a later
+    grant of a lab permission to it does not expose lab pricing.
+    """
+    role_name = active_role_name(current_user)
+    if role_name is None or role_name == "Client":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Client role cannot read the analysis catalog",
         )
     return current_user
 
