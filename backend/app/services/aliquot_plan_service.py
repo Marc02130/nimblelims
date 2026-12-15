@@ -40,7 +40,7 @@ from models.container import Container, Contents, ContainerType
 from models.project import Project
 from models.user import User
 from models.list import ListEntry, List as ListModel
-from models.experiment import ExperimentSampleExecution
+from models.experiment import Experiment, ExperimentSampleExecution
 from models.wrappers import wrapper_mate_key
 from models.result import Result
 from models.test import Test
@@ -156,7 +156,12 @@ class AliquotPlanService:
         )
 
     def _get_plan_entry(self, entry_id: UUID) -> Entry:
-        entry = self.db.query(Entry).filter(Entry.id == entry_id).first()
+        entry = (
+            self.db.query(Entry)
+            .join(Experiment, Experiment.id == Entry.experiment_id)
+            .filter(Entry.id == entry_id)
+            .first()
+        )
         if not entry:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found"
