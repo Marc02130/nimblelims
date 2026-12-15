@@ -1,7 +1,7 @@
 """Container names are unique only among containers the caller can read.
 
-Revision ID: 0144_container_names_visible
-Revises: 0143_container_names_client
+Revision ID: 0145_container_names_visible
+Revises: 0144_system_client_staff_role
 
 0143 made ``containers.name`` unique per owning client
 (``uq_containers_name_client``). ``containers_select`` is narrower than the
@@ -24,8 +24,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0144_container_names_visible"
-down_revision = "0143_container_names_client"
+revision = "0145_container_names_visible"
+down_revision = "0144_system_client_staff_role"
 branch_labels = None
 depends_on = None
 
