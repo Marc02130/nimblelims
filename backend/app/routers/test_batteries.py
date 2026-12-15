@@ -20,7 +20,6 @@ from app.schemas.test_battery import (
     TestBatteryWithAnalysesResponse,
     TestBatteryListResponse,
 )
-from app.core.security import get_current_user
 from app.core.rbac import require_analysis_catalog_read, require_any_permission
 from app.core.patch_fields import explicit_updates
 from uuid import UUID
@@ -33,11 +32,12 @@ def get_test_batteries(
     name: Optional[str] = Query(None, description="Filter by name (partial match)"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_any_permission(["config:edit", "test:configure"])),
     db: Session = Depends(get_db)
 ):
     """
     Get all active test batteries with optional filtering by name.
+    Requires config:edit or test:configure permission.
     """
     query = db.query(TestBattery).filter(TestBattery.active == True)
     
@@ -87,12 +87,15 @@ def get_test_batteries(
 @router.get("/{battery_id}", response_model=TestBatteryWithAnalysesResponse)
 def get_test_battery(
     battery_id: UUID,
-    current_user: User = Depends(require_analysis_catalog_read),
+    current_user: User = Depends(require_any_permission(["config:edit", "test:configure"])),
+    catalog_user: User = Depends(require_analysis_catalog_read),
     db: Session = Depends(get_db)
 ):
     """
     Get a test battery by ID with its analyses.
+    Requires config:edit or test:configure permission.
     Requires a laboratory permission because the response includes each analysis method.
+    The Client role is refused by name even if it later holds one of those permissions.
     """
     battery = db.query(TestBattery).filter(
         TestBattery.id == battery_id,
@@ -284,12 +287,15 @@ def delete_test_battery(
 @router.get("/{battery_id}/analyses", response_model=List[BatteryAnalysisResponse])
 def get_battery_analyses(
     battery_id: UUID,
-    current_user: User = Depends(require_analysis_catalog_read),
+    current_user: User = Depends(require_any_permission(["config:edit", "test:configure"])),
+    catalog_user: User = Depends(require_analysis_catalog_read),
     db: Session = Depends(get_db)
 ):
     """
     Get all analyses for a test battery.
+    Requires config:edit or test:configure permission.
     Requires a laboratory permission because the response includes each analysis method.
+    The Client role is refused by name even if it later holds one of those permissions.
     """
     battery = db.query(TestBattery).filter(
         TestBattery.id == battery_id,
