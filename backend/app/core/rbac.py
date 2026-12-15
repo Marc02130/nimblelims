@@ -342,6 +342,39 @@ def require_param_def_read(current_user: User = Depends(_param_def_permission)) 
     return current_user
 
 
+_analysis_catalog_permission = require_any_permission(
+    [
+        "config:edit",
+        "test:configure",
+        "analysis:manage",
+        "test:assign",
+        "test:update",
+        "result:enter",
+        "batch:manage",
+        "experiment:manage",
+    ],
+    detail="Laboratory permission required to read the analysis catalog",
+)
+
+
+def require_analysis_catalog_read(
+    current_user: User = Depends(_analysis_catalog_permission),
+) -> User:
+    """Assay catalog (price, method, turnaround, shelf life, custom attributes).
+
+    Lab staff who configure, order, run, or batch work. Read-only portal
+    accounts are refused, and the Client role is refused by name so a later
+    grant of a lab permission to it does not expose lab pricing.
+    """
+    role_name = active_role_name(current_user)
+    if role_name is None or role_name == "Client":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Client role cannot read the analysis catalog",
+        )
+    return current_user
+
+
 # Routing map reads: lab roles that run or configure work.
 # Must match the routing_map policy (0134). Step accepted-sample-type
 # reads stay on require_experiment_manage (0124).

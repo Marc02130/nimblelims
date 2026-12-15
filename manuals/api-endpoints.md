@@ -1647,6 +1647,8 @@ Validate a result before entry.
 ### GET /test-batteries
 List test batteries with filtering.
 
+**Requires:** `config:edit` or `test:configure` permission
+
 **Query Parameters:**
 - `name` (optional, string): Filter by name
 - `page` (optional, int, default=1): Page number
@@ -1654,6 +1656,8 @@ List test batteries with filtering.
 
 ### GET /test-batteries/{id}
 Get battery with analyses.
+
+**Requires:** `config:edit` or `test:configure` permission
 
 ### POST /test-batteries
 Create a new test battery.
@@ -1682,6 +1686,8 @@ Soft-delete a test battery.
 
 ### GET /test-batteries/{id}/analyses
 List analyses in battery with sequence and optional flags.
+
+**Requires:** `config:edit` or `test:configure` permission
 
 ### POST /test-batteries/{id}/analyses
 Add analysis to battery.
