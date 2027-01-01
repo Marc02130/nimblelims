@@ -19,7 +19,8 @@ COPY . .
 ENV NODE_OPTIONS="--max-old-space-size=3072"
 ENV GENERATE_SOURCEMAP=false
 
-RUN npm run build
+# Lint is `npm run lint` (ESLint 10). CRA's webpack plugin cannot load that config.
+RUN npm run lint && npm run build
 
 # Production stage
 FROM nginx:1.31.11-alpine3.24

@@ -82,7 +82,7 @@ const TestsManagement: React.FC = () => {
         try {
           const usersData = await apiService.getUsers();
           users = Array.isArray(usersData) ? usersData : (usersData?.users ?? []);
-        } catch (err) {
+        } catch {
           // Silently fail if users endpoint is not available
           console.warn('Users endpoint not available or access denied');
         }

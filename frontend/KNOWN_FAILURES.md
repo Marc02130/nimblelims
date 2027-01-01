@@ -70,10 +70,8 @@ Last triaged: 2026-10-15 (off main b096eb1).
 
 ## Open issues (not fixed here, and why)
 
-- **ESLint errors in `npm run build`.** Unless `DISABLE_ESLINT_PLUGIN=true` is set, the build fails on existing
-  `no-explicit-any` and `no-unused-vars` errors across many files. The production Dockerfile already sets
-  `DISABLE_ESLINT_PLUGIN=true`, and `DISABLE_ESLINT_PLUGIN=true npm run build` compiles. Cleaning the lint debt
-  is a separate, mechanical task outside this triage.
+- **ESLint.** Lint now runs with ESLint 10 (`npm run lint`). Create React App's webpack ESLint plugin stays
+  off because it cannot load that config. See `frontend/README.md`.
 - **ResultsEntryTable layout.** For one selected test it still renders a row for every batch sample, and all
   rows edit the same per-analyte result. A test belongs to one sample, so the table should show that sample
   only. That is a UX change, left for a follow-up. Data sent to the API is now correct (one result per analyte).

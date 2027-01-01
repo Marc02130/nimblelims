@@ -1759,7 +1759,7 @@ export class ApiService {
         params: { entity_type, client_id, reference_date },
       });
       return response.data.preview;
-    } catch (err) {
+    } catch {
       // If endpoint doesn't exist, return null
       return null;
     }

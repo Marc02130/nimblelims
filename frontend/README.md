@@ -29,8 +29,9 @@ The API client is `src/services/apiService.ts`. It calls `REACT_APP_API_URL` or,
 ## Stack
 
 - React 18, TypeScript, Create React App (`react-scripts`)
+- ESLint 10 flat config (`eslint.config.mjs`)
 - Material UI (including X Data Grid and date pickers)
-- React Router 6
+- React Router 7
 - Formik and Yup
 - Axios
 - Jest and Testing Library
@@ -57,7 +58,7 @@ Production build:
 npm run build
 ```
 
-The image build sets `DISABLE_ESLINT_PLUGIN=true` because the legacy ESLint config path does not match `@typescript-eslint`. `npm run lint` uses `eslint src --ext .ts,.tsx`.
+`npm run lint` runs ESLint 10 with `eslint.config.mjs`. Create React App's webpack ESLint plugin stays off (`scripts/run-cra.js`) because it still expects the old `react-app` eslintrc config. The image build runs `npm run lint` and then `npm run build`.
 
 Optional flags read by batch screens:
 
