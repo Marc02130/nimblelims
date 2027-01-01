@@ -22,6 +22,7 @@ Last triaged: 2026-10-15 (off main b096eb1).
    - `axios` and `date-fns` v4 ship ESM, which Jest 27 cannot load untransformed. `transformIgnorePatterns`
      now transforms them.
    - MUI X v8 imports `.css`, so a `moduleNameMapper` points CSS at `src/__mocks__/styleMock.js`.
+   - `react-router-dom` 7 loads `react-router/dom` through a package `exports` subpath. Jest 27 does not resolve that subpath, so the mapper points it at `react-router/dist/development/dom-export.js`.
    - jsdom has no `TextEncoder`, which `@mui/x-internals/hash` needs. `setupTests.ts` polyfills it from `util`.
 3. **CRA's `resetMocks: true`** wipes every `jest.fn(impl)` before each test. Module-level mocks such as
    `hasPermission: jest.fn(...)`, `matchMedia` and `ResizeObserver` returned `undefined` in every test.

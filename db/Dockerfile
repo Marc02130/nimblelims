@@ -1,5 +1,5 @@
 # pgvector image so configuring-agent chunks can store vector(384).
-FROM pgvector/pgvector:pg15
+FROM pgvector/pgvector:1.0.0-pg15
 
 # Extensions and the lims schema, then the bootstrap role script.
 # Credentials come from Compose, not from this image.

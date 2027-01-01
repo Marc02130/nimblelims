@@ -31,7 +31,7 @@ Anything else is not in this Spec.
 | Area | What exists | Where |
 |------|-------------|-------|
 | R service | Plumber service `lims-r-calculator`, internal network only, no host port. Routes: `GET /health`, `POST /fit`, `POST /svg/full`. R never touches the database. | `services/r-calculator/plumber.R`, `docker-compose.yml` |
-| Image pin | **None.** `FROM rocker/r-ver:4.4` is a floating tag. Packages (`plumber`, `drc`, `ggplot2`, `svglite`, `jsonlite`, `MASS`, `R.utils`) are installed at build time from the Posit Package Manager without versions. No `renv.lock`. No digest anywhere. | `services/r-calculator/Dockerfile` |
+| Image pin | `FROM rocker/r-ver:4.6.2`. Packages (`plumber`, `drc`, `ggplot2`, `svglite`, `jsonlite`, `MASS`, `R.utils`) are installed at build time from the Posit Package Manager without versions. No `renv.lock`. No digest anywhere. | `services/r-calculator/Dockerfile` |
 | Health | Reports `status`, `drc_version`, `r_version`. No image digest, no lock hash. | `plumber.R` |
 | Fit | `fit_compound()` wraps `drc::drm` with `LL.4`, `LL.3`, `LL.3u`, `LL.5` (`4PL`, `3PL_FB`, `3PL_FT`, `5PL`). Fewer than 4 points fails. An unknown model name silently falls back to `LL.4`. Bounds vectors are always length 4, whatever the model. CI is profiled with a 5 s timeout, else a ±1.96·SE fallback. | `services/r-calculator/R/fit.R` |
 | Categories | Eight curve categories in fixed priority (`CANNOT_FIT` … `SIGMOID`), hook-effect detector, quality flag map. | `services/r-calculator/R/category.R` |

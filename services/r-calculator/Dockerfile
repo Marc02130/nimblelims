@@ -1,4 +1,4 @@
-FROM rocker/r-ver:4.4
+FROM rocker/r-ver:4.6.2
 
 # System libraries for R package native code.
 # - plumber: httpuv (zlib), sodium (libsodium), webutils (libcurl)
