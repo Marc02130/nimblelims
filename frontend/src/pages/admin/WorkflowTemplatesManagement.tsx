@@ -209,7 +209,7 @@ const WorkflowTemplatesManagement: React.FC = () => {
 
   const handleExecuteConfirm = async () => {
     if (!executeTarget) return;
-    let context: Record<string, unknown> = {};
+    let context: Record<string, unknown>;
     try {
       context = JSON.parse(executeContextJson.trim() || '{}') as Record<string, unknown>;
     } catch {

@@ -31,18 +31,12 @@
     "yup": "^1.7.1"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
+    "start": "node scripts/run-cra.js start",
+    "build": "node scripts/run-cra.js build",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
-    "lint": "eslint src --ext .ts,.tsx",
-    "lint:fix": "eslint src --ext .ts,.tsx --fix"
-  },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix"
   },
   "browserslist": {
     "production": [
@@ -57,16 +51,18 @@
     ]
   },
   "devDependencies": {
+    "@eslint-react/eslint-plugin": "^5.30.10",
+    "@eslint/js": "^10.0.1",
     "@types/react-plotly.js": "^2.6.3",
     "@types/react-window": "^1.8.8",
-    "@typescript-eslint/eslint-plugin": "^6.13.1",
-    "@typescript-eslint/parser": "^6.13.1",
-    "eslint": "^8.54.0",
-    "eslint-plugin-react": "^7.33.2",
-    "eslint-plugin-react-hooks": "^4.6.0"
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "typescript-eslint": "^8.79.0"
   },
   "overrides": {
-    "typescript": "$typescript"
+    "typescript": "$typescript",
+    "eslint": "$eslint"
   },
   "jest": {
     "transformIgnorePatterns": [

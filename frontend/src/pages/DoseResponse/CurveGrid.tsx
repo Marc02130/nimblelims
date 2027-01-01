@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Box, Typography, Alert, CircularProgress, Pagination } from '@mui/material';
-import { FixedSizeGrid } from 'react-window';
+import { FixedSizeGrid, GridChildComponentProps } from 'react-window';
 import { apiService } from '../../services/apiService';
 import CurveThumbnail from './CurveThumbnail';
 import { Category } from './CategorySidebar';
@@ -29,9 +29,34 @@ interface Props {
   refreshKey: number;
 }
 
+interface CellData {
+  results: CurveResult[];
+  selectedId: string | null;
+  colCount: number;
+  onSelect: (id: string) => void;
+  onReview: (result: CurveResult, status: 'approved' | 'rejected' | 'flagged') => void;
+}
+
 const CELL_WIDTH = 216; // 200px card + padding
 const CELL_HEIGHT = 196; // 180px card + padding
 const PAGE_SIZE = 50;
+
+const CurveCell = ({ columnIndex, rowIndex, style, data }: GridChildComponentProps<CellData>) => {
+  const { results, selectedId, colCount, onSelect, onReview } = data;
+  const idx = rowIndex * colCount + columnIndex;
+  if (idx >= results.length) return <div style={style} />;
+  const result = results[idx];
+  return (
+    <Box style={style} sx={{ p: 0.5 }}>
+      <CurveThumbnail
+        result={result}
+        selected={result.id === selectedId}
+        onSelect={() => onSelect(result.id)}
+        onReview={(status) => onReview(result, status)}
+      />
+    </Box>
+  );
+};
 
 const CurveGrid: React.FC<Props> = ({
   runId,
@@ -78,7 +103,7 @@ const CurveGrid: React.FC<Props> = ({
     load(page);
   }, [load, page, refreshKey]);
 
-  const handleReview = async (result: CurveResult, status: 'approved' | 'rejected' | 'flagged') => {
+  const handleReview = useCallback(async (result: CurveResult, status: 'approved' | 'rejected' | 'flagged') => {
     try {
       await apiService.reviewDoseResponseResult(runId, result.id, status);
       // Optimistic update
@@ -89,28 +114,9 @@ const CurveGrid: React.FC<Props> = ({
     } catch {
       // let grid reload on next refresh
     }
-  };
+  }, [runId, onReviewDone]);
 
   const rowCount = Math.ceil(results.length / colCount);
-
-  const Cell = useCallback(
-    ({ columnIndex, rowIndex, style }: { columnIndex: number; rowIndex: number; style: React.CSSProperties }) => {
-      const idx = rowIndex * colCount + columnIndex;
-      if (idx >= results.length) return <div style={style} />;
-      const result = results[idx];
-      return (
-        <Box style={style} sx={{ p: 0.5 }}>
-          <CurveThumbnail
-            result={result}
-            selected={result.id === selectedId}
-            onSelect={() => onSelect(result.id)}
-            onReview={(status) => handleReview(result, status)}
-          />
-        </Box>
-      );
-    },
-    [results, selectedId, colCount, onSelect]
-  );
 
   if (loading) {
     return (
@@ -133,6 +139,13 @@ const CurveGrid: React.FC<Props> = ({
   }
 
   const gridHeight = Math.max(CELL_HEIGHT, containerHeight - (totalPages > 1 ? 52 : 0));
+  const itemData: CellData = {
+    results,
+    selectedId,
+    colCount,
+    onSelect,
+    onReview: handleReview,
+  };
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: containerHeight }}>
@@ -143,9 +156,9 @@ const CurveGrid: React.FC<Props> = ({
         rowHeight={CELL_HEIGHT}
         width={containerWidth}
         height={gridHeight}
-        itemData={results}
+        itemData={itemData}
       >
-        {Cell}
+        {CurveCell}
       </FixedSizeGrid>
       {totalPages > 1 && (
         <Box sx={{ display: 'flex', justifyContent: 'center', pt: 1 }}>

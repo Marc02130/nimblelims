@@ -84,3 +84,9 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npx tsc --noEmit
+      - name: Production build
+        run: npm run build
+        env:
+          CI: "true"
+          NODE_OPTIONS: "--max-old-space-size=3072"
+          GENERATE_SOURCEMAP: "false"

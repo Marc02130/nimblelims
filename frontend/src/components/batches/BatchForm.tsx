@@ -94,7 +94,7 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]) => {
     
     // Use the attribute name directly (not the full path)
     const fieldName = config.attr_name;
-    let fieldSchema: Yup.AnySchema | null = null;
+    let fieldSchema: Yup.AnySchema | null;
     
     switch (config.data_type) {
       case 'text': {
@@ -265,7 +265,7 @@ const BatchForm: React.FC<BatchFormProps> = ({ batch, onSuccess, onCancel }) => 
           batch_statuses: batchStatuses,
           batch_types: batchTypes,
         });
-      } catch (err) {
+      } catch {
         setError('Failed to load form data');
       }
     };

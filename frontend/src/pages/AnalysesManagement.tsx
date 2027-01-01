@@ -580,8 +580,10 @@ const AnalysesManagement: React.FC = () => {
                       size="small"
                     />
                   )}
-                  renderOption={(props, option) => (
-                    <li {...props} key={option.id}>
+                  renderOption={(props, option) => {
+                    const { key: _key, ...optionProps } = props;
+                    return (
+                    <li key={option.id} {...optionProps}>
                       <Box>
                         <Typography variant="body2">{option.name}</Typography>
                         {option.cas_number && (
@@ -591,7 +593,8 @@ const AnalysesManagement: React.FC = () => {
                         )}
                       </Box>
                     </li>
-                  )}
+                    );
+                  }}
                   sx={{ flex: 1, minWidth: 300 }}
                   isOptionEqualToValue={(option, value) => option.id === value.id}
                   noOptionsText="No analytes found"

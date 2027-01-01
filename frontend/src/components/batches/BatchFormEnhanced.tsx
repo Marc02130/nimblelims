@@ -237,7 +237,7 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
         if (createdStatus) {
           setFormData(prev => ({ ...prev, status: createdStatus.id }));
         }
-      } catch (err) {
+      } catch {
         setError('Failed to load form data');
       }
     };
@@ -865,15 +865,18 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                   />
                 )}
                 renderTags={(value, getTagProps) =>
-                  value.map((option, index) => (
-                    <Chip
-                      label={option.name}
-                      {...getTagProps({ index })}
-                      key={option.id}
-                      color="primary"
-                      size="small"
-                    />
-                  ))
+                  value.map((option, index) => {
+                    const { key: _key, ...tagProps } = getTagProps({ index });
+                    return (
+                      <Chip
+                        key={option.id}
+                        label={option.name}
+                        {...tagProps}
+                        color="primary"
+                        size="small"
+                      />
+                    );
+                  })
                 }
                 sx={{ minWidth: 300 }}
               />
@@ -1050,8 +1053,10 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                       }}
                     />
                   )}
-                  renderOption={(props, option) => (
-                    <li {...props} key={option.id}>
+                  renderOption={(props, option) => {
+                    const { key: _key, ...optionProps } = props;
+                    return (
+                    <li key={option.id} {...optionProps}>
                       <Box>
                         <Typography variant="body1">{option.name}</Typography>
                         {option.sample && (
@@ -1061,7 +1066,8 @@ const BatchFormEnhanced: React.FC<BatchFormEnhancedProps> = ({ onSuccess, onCanc
                         )}
                       </Box>
                     </li>
-                  )}
+                    );
+                  }}
                 />
               </Grid>
             </Grid>
