@@ -263,6 +263,10 @@ def _cleanup(conn, world: dict) -> None:
     user_ids = [visible["user_id"], hidden["user_id"], tech_id]
     container_ids = [visible["container_id"], hidden["container_id"]]
     conn.execute(
+        text("DELETE FROM result_entries WHERE test_id = :test_id"),
+        {"test_id": world["test_id"]},
+    )
+    conn.execute(
         text("DELETE FROM results WHERE test_id = :test_id"),
         {"test_id": world["test_id"]},
     )
@@ -271,6 +275,14 @@ def _cleanup(conn, world: dict) -> None:
         {"analysis_id": world["analysis_id"]},
     )
     conn.execute(text("DELETE FROM tests WHERE id = :id"), {"id": world["test_id"]})
+    conn.execute(
+        text("DELETE FROM entries WHERE lims_run_id = :id"),
+        {"id": world["lims_run_id"]},
+    )
+    conn.execute(
+        text("DELETE FROM lims_runs WHERE id = :id"),
+        {"id": world["lims_run_id"]},
+    )
     conn.execute(
         text("DELETE FROM analyses WHERE id = :id"),
         {"id": world["analysis_id"]},
@@ -429,6 +441,7 @@ def shared_batch(migrated_engine):
         analysis_id = uuid4()
         analyte_id = uuid4()
         test_id = uuid4()
+        lims_run_id = uuid4()
         visible_position = f"A1-{suffix}"
         hidden_position = f"H12-{suffix}"
         visible_notes = f"visible-plate-note-{suffix}"
@@ -513,16 +526,36 @@ def shared_batch(migrated_engine):
             ),
             {"analysis_id": analysis_id, "analyte_id": analyte_id},
         )
+        # Results are entered on a LIMS run (tests.lims_run_id). The run lets
+        # this check reach batch-link filtering instead of the run requirement.
+        conn.execute(
+            text(
+                """
+                INSERT INTO lims_runs (
+                    id, name, status, analysis_id, created_by, modified_by
+                )
+                VALUES (
+                    :id, :name, 'running', :analysis_id, :user_id, :user_id
+                )
+                """
+            ),
+            {
+                "id": lims_run_id,
+                "name": f"shared-run-{suffix}",
+                "analysis_id": analysis_id,
+                "user_id": visible["user_id"],
+            },
+        )
         conn.execute(
             text(
                 """
                 INSERT INTO tests (
                     id, name, sample_id, analysis_id, status, active,
-                    created_at, modified_at, created_by, modified_by
+                    lims_run_id, created_at, modified_at, created_by, modified_by
                 )
                 VALUES (
                     :id, :name, :sample_id, :analysis_id, :status, true,
-                    NOW(), NOW(), :user_id, :user_id
+                    :lims_run_id, NOW(), NOW(), :user_id, :user_id
                 )
                 """
             ),
@@ -532,6 +565,7 @@ def shared_batch(migrated_engine):
                 "sample_id": visible["sample_id"],
                 "analysis_id": analysis_id,
                 "status": test_status,
+                "lims_run_id": lims_run_id,
                 "user_id": visible["user_id"],
             },
         )
@@ -571,6 +605,7 @@ def shared_batch(migrated_engine):
         "analysis_id": analysis_id,
         "analyte_id": analyte_id,
         "test_id": test_id,
+        "lims_run_id": lims_run_id,
         "visible_position": visible_position,
         "hidden_position": hidden_position,
         "visible_notes": visible_notes,
