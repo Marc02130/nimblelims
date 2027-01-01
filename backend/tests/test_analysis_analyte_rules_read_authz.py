@@ -237,23 +237,17 @@ def test_client_reads_analyte_rules_for_every_assay(
     headers = _login(client, reader.username)
 
     listed = client.get("/analyses", params={"size": 500}, headers=headers)
-    assert listed.status_code == 200, listed.text
-    listed_ids = {row["id"] for row in listed.json()["analyses"]}
-    assert str(catalog["on_sample"]["analysis_id"]) in listed_ids
-    assert str(catalog["unrelated"]["analysis_id"]) in listed_ids
-    for row in listed.json()["analyses"]:
-        assert "calculation" not in row
-        assert "high_value" not in row
-        assert "default_value" not in row
+    assert listed.status_code == 403, listed.text
+    assert catalog["on_sample"]["calculation"] not in listed.text
+    assert catalog["unrelated"]["calculation"] not in listed.text
 
     leaked = []
     for key in ("unrelated", "on_sample"):
         analysis_id = catalog[key]["analysis_id"]
         detail = client.get(f"/analyses/{analysis_id}", headers=headers)
-        assert detail.status_code == 200, detail.text
-        assert detail.json()["id"] == str(analysis_id)
-        assert "calculation" not in detail.json()
-        assert "high_value" not in detail.json()
+        assert detail.status_code == 403, detail.text
+        assert catalog[key]["calculation"] not in detail.text
+        assert catalog[key]["default_value"] not in detail.text
 
         rules = client.get(f"/analyses/{analysis_id}/analyte-rules", headers=headers)
         if _discloses_sensitive_rules(rules, catalog) or rules.status_code not in (

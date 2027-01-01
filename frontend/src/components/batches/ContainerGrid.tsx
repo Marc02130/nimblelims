@@ -155,7 +155,7 @@ const ContainerGrid: React.FC<ContainerGridProps> = ({
       setContainerTypes(types);
       setUnits(unitsData);
       setQcTypes(qcTypesData || []);
-    } catch (err) {
+    } catch {
       setError('Failed to load container data');
     }
   };

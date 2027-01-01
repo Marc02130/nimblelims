@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12.16-slim-trixie
 
 # curl: compose healthcheck. Same reason r-calculator installs it.
 RUN apt-get update \

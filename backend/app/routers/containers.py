@@ -20,6 +20,7 @@ from app.core.rbac import (
 )
 from app.core.security import get_current_user, get_user_permissions
 from app.core.patch_fields import explicit_updates
+from app.services.container_names import taken_container_names
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -253,11 +254,7 @@ def create_container(
             import uuid
             container_name = str(uuid.uuid4())
 
-    # Names are unique per owning client (uq_containers_name_client).
-    if db.query(Container.id).filter(
-        Container.name == container_name,
-        Container.client_id.is_not_distinct_from(current_user.client_id),
-    ).first():
+    if taken_container_names(db, [container_name], current_user.client_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Container with name '{container_name}' already exists. Please use a different name."
@@ -285,7 +282,6 @@ def create_container(
         db.refresh(container)
     except IntegrityError as e:
         db.rollback()
-        # The lookup above sees only containers RLS lets this caller read.
         raise unique_conflict(e) from e
     
     return ContainerResponse.model_validate(container)
@@ -417,14 +413,28 @@ def update_container(
                 detail="Invalid parent container ID"
             )
     
+    new_name = update_data.get("name")
+    if new_name is not None and new_name != container.name:
+        if taken_container_names(
+            db, [new_name], container.client_id, exclude_id=container.id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Container with name '{new_name}' already exists. Please use a different name."
+            )
+
     for field, value in update_data.items():
         setattr(container, field, value)
     
     container.modified_by = current_user.id
     container.modified_at = datetime.now(timezone.utc)
     
-    db.commit()
-    db.refresh(container)
+    try:
+        db.commit()
+        db.refresh(container)
+    except IntegrityError as e:
+        db.rollback()
+        raise unique_conflict(e) from e
     
     return ContainerResponse.model_validate(container)
 

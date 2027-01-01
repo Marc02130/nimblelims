@@ -1,12 +1,12 @@
 """Additive units seed for the calculation catalog (CALC-REQ-28).
 
 Revision ID: 0122_calculation_units_seed
-Revises: 0143_container_names_client
+Revises: 0146_entries_experiment_client
 
-Main continues from 0124_step_types_policies through 0143_container_names_client
-(inactive-role access, step-type catalog writes, and client-scoped batch and
-container names). This revision follows 0143 so the chain has one head. The
-revision id is unchanged.
+Main continues from 0124_step_types_policies through 0146_entries_experiment_client
+(system-client staff role, visible container names, and notebook entries scoped
+to the parent experiment's client). This revision follows 0146 so the chain has
+one head. The revision id is unchanged.
 
 Inserts three unit types and three units, each multiplier 1 in its own type:
 
@@ -33,7 +33,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0122_calculation_units_seed"
-down_revision = "0143_container_names_client"
+down_revision = "0146_entries_experiment_client"
 branch_labels = None
 depends_on = None
 

@@ -144,7 +144,7 @@ def clear_0117_downgrade_blockers(engine) -> None:
             )
 
 
-POSTGRES_IMAGE = "pgvector/pgvector:pg15"
+POSTGRES_IMAGE = "pgvector/pgvector:1.0.0-pg15"
 
 
 @pytest.fixture(scope="session")

@@ -18,7 +18,13 @@ class EntryRepository:
         load_values: bool = True,
         load_fields: bool = True,
     ) -> Optional[Entry]:
-        q = self.db.query(Entry).filter(Entry.id == entry_id)
+        # The join applies the experiments policy in the same statement, so an
+        # entry under a hidden experiment is never returned.
+        q = (
+            self.db.query(Entry)
+            .join(Experiment, Experiment.id == Entry.experiment_id)
+            .filter(Entry.id == entry_id)
+        )
         if load_fields:
             q = q.options(joinedload(Entry.field_definition_links))
         if load_values:

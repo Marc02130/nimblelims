@@ -82,7 +82,7 @@ const AliquotForm: React.FC<AliquotFormProps> = ({ parentSampleId, onSuccess, on
         ]);
         setUnits(unitsData);
         setContainers(asRows(containersData));
-      } catch (err) {
+      } catch {
         setError('Failed to load form data');
       }
     };
