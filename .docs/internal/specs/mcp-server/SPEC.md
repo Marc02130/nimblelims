@@ -36,7 +36,7 @@ Give an MCP client (Claude Desktop, Cursor, a local stdio process) a curated set
 | Process health | `GET /health` on port 8100 returns `{"status":"ok"}`. This is not the API health payload |
 | API health tool | `health_check` → `GET /health` on the backend (`{"status":"healthy"}`) |
 | Default mode | `MCP_READ_ONLY=true`. Write tools register only when the value is `0`, `false`, `no`, or `off` |
-| Image | `python:3.12-slim-bookworm`, non-root user `mcp`, `curl` for the Compose healthcheck |
+| Image | `python:3.12.16-slim-trixie`, non-root user `mcp`, `curl` for the Compose healthcheck |
 
 Production (`docker compose -f docker-compose.yml -f docker-compose.prod.yml`) adds `profiles: ["mcp"]`. A normal prod up does not start this service. That stays off until Marc says otherwise. Turning the profile on publishes host port 8100. The image still has no database URL and no baked-in token.
 
