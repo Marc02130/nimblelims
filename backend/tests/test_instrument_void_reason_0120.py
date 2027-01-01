@@ -128,6 +128,7 @@ def test_0120_revision_id_and_single_head():
     assert heads == ["0129_analysis_release"], heads
 
 
+
 def test_void_reason_api_accepts_4000_and_rejects_4001(
     client, admin_h, test_admin_user
 ):
@@ -235,6 +236,7 @@ def test_0120_downgrade_refuses_when_void_reason_longer_than_1000(migrated_engin
         with migrated_engine.connect() as conn:
             head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
             assert head == "0129_analysis_release"
+
             stored = conn.execute(
                 text(
                     "SELECT char_length(void_reason) "
@@ -305,6 +307,7 @@ def test_0120_downgrade_and_upgrade_when_reasons_fit_1000(migrated_engine):
                 text("SELECT version_num FROM alembic_version")
             ).scalar()
         assert version == "0129_analysis_release"
+
         assert "4000" in defn
         assert "4000" in subst
         _run_as_lims_app(
@@ -395,6 +398,7 @@ def test_0120_downgrade_refuses_when_substitute_reason_longer_than_1000(
                 text("SELECT version_num FROM alembic_version")
             ).scalar()
             assert head == "0129_analysis_release"
+
             stored = conn.execute(
                 text(
                     "SELECT char_length(reason) "

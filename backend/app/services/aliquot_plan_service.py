@@ -27,6 +27,7 @@ from app.schemas.aliquot_plan import (
     METHOD_PROFILES,
 )
 from app.core.rbac import validate_client_access
+from app.services.container_names import taken_container_names
 from app.services.contents_amount import debit_contents_amount
 from app.services.sample_naming import minted_child_name
 from models.entry import (
@@ -40,7 +41,7 @@ from models.container import Container, Contents, ContainerType
 from models.project import Project
 from models.user import User
 from models.list import ListEntry, List as ListModel
-from models.experiment import ExperimentSampleExecution
+from models.experiment import Experiment, ExperimentSampleExecution
 from models.wrappers import wrapper_mate_key
 from models.result import Result
 from models.test import Test
@@ -156,7 +157,12 @@ class AliquotPlanService:
         )
 
     def _get_plan_entry(self, entry_id: UUID) -> Entry:
-        entry = self.db.query(Entry).filter(Entry.id == entry_id).first()
+        entry = (
+            self.db.query(Entry)
+            .join(Experiment, Experiment.id == Entry.experiment_id)
+            .filter(Entry.id == entry_id)
+            .first()
+        )
         if not entry:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found"
@@ -1130,6 +1136,15 @@ class AliquotPlanService:
                     },
                 )
             name = r.dest_container_name or f"ALIQUOT-{uuid4().hex[:8]}"
+            owner_client = self.current_user.client_id if self.current_user else None
+            if taken_container_names(self.db, [name], owner_client):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "dest_container_name_taken",
+                        "message": "Destination container name already exists.",
+                    },
+                )
             dest_c = Container(
                 name=name,
                 type_id=type_id,

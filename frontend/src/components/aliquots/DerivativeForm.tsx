@@ -95,7 +95,7 @@ const DerivativeForm: React.FC<DerivativeFormProps> = ({ parentSampleId, onSucce
         setListEntries({ sample_types: sampleTypes });
         setUnits(unitsData);
         setContainers(asRows(containersData));
-      } catch (err) {
+      } catch {
         setError('Failed to load form data');
       }
     };

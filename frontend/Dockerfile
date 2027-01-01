@@ -1,5 +1,5 @@
-# Build stage — uses Node 26 + npm 11.x (must match package-lock.json generation for `npm ci`)
-FROM node:26-alpine AS build
+# Build stage — uses Node 26.15.1 + npm 11.x (must match package-lock.json generation for `npm ci`)
+FROM node:26.15.1-alpine3.25 AS build
 
 WORKDIR /app
 
@@ -7,7 +7,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies (lockfile must be in sync; if `npm ci` fails after local `npm install`
-# with a different npm major, regenerate: docker run --rm -v "$PWD:/app" -w /app node:26-alpine npm install)
+# with a different npm major, regenerate: docker run --rm -v "$PWD:/app" -w /app node:26.15.1-alpine3.25 npm install)
 RUN npm ci
 
 # Copy source code
@@ -19,10 +19,11 @@ COPY . .
 ENV NODE_OPTIONS="--max-old-space-size=3072"
 ENV GENERATE_SOURCEMAP=false
 
-RUN npm run build
+# Lint is `npm run lint` (ESLint 10). CRA's webpack plugin cannot load that config.
+RUN npm run lint && npm run build
 
 # Production stage
-FROM nginx:alpine
+FROM nginx:1.31.11-alpine3.24
 
 # Copy built assets from build stage
 COPY --from=build /app/build /usr/share/nginx/html

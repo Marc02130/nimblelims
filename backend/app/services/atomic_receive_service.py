@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.db_errors import unique_conflict
 from app.core.name_generation import generate_name_for_sample
 from app.core.rbac import validate_client_access
+from app.services.container_names import taken_container_names
 from app.schemas.sample import (
     ReceivedContainerInfo,
     SampleReceiveRequest,
@@ -160,18 +161,9 @@ def _normalize_barcodes(req: SampleReceiveRequest) -> List[str]:
 def _assert_barcodes_available(
     db: Session, barcodes: Sequence[str], current_user: User
 ) -> None:
-    # Names are unique per owning client (uq_containers_name_client).
-    existing = (
-        db.query(Container)
-        .filter(
-            Container.name.in_(list(barcodes)),
-            Container.client_id.is_not_distinct_from(current_user.client_id),
-            Container.active == True,  # noqa: E712
-        )
-        .all()
-    )
+    existing = taken_container_names(db, barcodes, current_user.client_id)
     if existing:
-        dups = ", ".join(sorted({c.name for c in existing}))
+        dups = ", ".join(existing)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Container barcode already exists: {dups}",

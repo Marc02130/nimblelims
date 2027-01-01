@@ -100,7 +100,7 @@ const buildCustomAttributesValidation = (configs: CustomAttributeConfig[]) => {
     
     // Use the attribute name directly (not the full path)
     const fieldName = config.attr_name;
-    let fieldSchema: yup.AnySchema | null = null;
+    let fieldSchema: yup.AnySchema | null;
     
     switch (config.data_type) {
       case 'text': {

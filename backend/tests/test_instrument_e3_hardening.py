@@ -595,6 +595,7 @@ def test_0119_revision_id_and_single_head():
     assert heads == ["0129_analysis_release"], heads
 
 
+
 def test_live_void_trigger_body_keeps_reason_lock_nbsp_and_final_void(migrated_engine):
     with migrated_engine.connect() as conn:
         body = conn.execute(

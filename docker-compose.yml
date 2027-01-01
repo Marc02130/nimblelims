@@ -33,7 +33,7 @@ services:
   # (arpw-local uses :8026, arpw Supabase uses :54324). SMTP stays on the
   # compose network and is not published.
   mail:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.1
     container_name: lims-mail
     ports:
       - "8025:8025"

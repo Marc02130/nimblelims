@@ -25,13 +25,9 @@ class ContainerType(BaseModel):
 class Container(BaseModel):
     __tablename__ = 'containers'
     __table_args__ = (
-        Index(
-            'uq_containers_name_client',
-            'name',
-            'client_id',
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
+        # Not unique: containers_select hides other projects' containers, so
+        # app.services.container_names checks names among readable rows.
+        Index('idx_containers_name_client', 'name', 'client_id'),
         Index('idx_containers_client_id', 'client_id'),
     )
 
